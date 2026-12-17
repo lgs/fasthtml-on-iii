@@ -1,0 +1,12 @@
+{
+  "name": "taskflow-deployment",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "railway:plan": "railway config plan",
+    "railway:apply": "railway config apply"
+  },
+  "devDependencies": {
+    "railway": "3.12.0"
+  }
+}

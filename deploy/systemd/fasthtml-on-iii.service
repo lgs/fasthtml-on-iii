@@ -1,0 +1,15 @@
+[Unit]
+Description=TaskFlow iii engine
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/iii/fasthtml-on-iii
+EnvironmentFile=%h/iii/fasthtml-on-iii/.env
+ExecStart=%h/.local/bin/iii --config %h/iii/fasthtml-on-iii/config.yaml
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

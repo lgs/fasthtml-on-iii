@@ -1,0 +1,13 @@
+name: auth
+description: Verifies credentials, mints and revokes state-worker sessions. Password hashing lives here and nowhere else.
+dependencies:
+  database: "^0.5"
+scripts:
+  install: npm install
+  start: npx tsx src/index.ts
+env:
+  NODE_ENV: production
+  TASKFLOW_AUTH_MESH_ACL_CONFIRMED: "1"
+resources:
+  cpus: 1
+  memory: 256

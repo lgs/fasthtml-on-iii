@@ -1,0 +1,12 @@
+name: tasks
+description: Authenticated SQLite task commands with atomic outbox and scheduled audit recovery.
+dependencies:
+  database: "^0.5"
+scripts:
+  install: npm install
+  start: npx tsx src/index.ts
+env:
+  NODE_ENV: production
+resources:
+  cpus: 1
+  memory: 256

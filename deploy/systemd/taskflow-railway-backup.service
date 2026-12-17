@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify an off-volume backup of the Railway TaskFlow pilot
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/iii/fasthtml-on-iii
+ExecStart=/usr/bin/python3 deploy/railway/backup_remote.py --destination %h/.local/state/taskflow-railway-backups --identity %h/.ssh/taskflow-railway-backup --railway %h/.railway/bin/railway
+TimeoutStartSec=400
+UMask=0077

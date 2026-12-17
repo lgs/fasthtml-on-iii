@@ -1,0 +1,17 @@
+{
+	admin off
+}
+
+:80 {
+	handle /api/* {
+		reverse_proxy iii-engine.railway.internal:3111
+	}
+
+	handle /ws {
+		reverse_proxy iii-engine.railway.internal:49134
+	}
+
+	handle {
+		reverse_proxy iii-engine.railway.internal:3111
+	}
+}

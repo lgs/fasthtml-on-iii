@@ -1,0 +1,43 @@
+name: taskflow-ovhcloud
+services:
+  app:
+    image: ${TASKFLOW_IMAGE:?Set TASKFLOW_IMAGE to the release image}
+    env_file: ${TASKFLOW_ENV_FILE:-/etc/taskflow/runtime.env}
+    volumes:
+      - taskflow_data:/var/lib/taskflow
+    restart: unless-stopped
+    stop_grace_period: 40s
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; [urllib.request.urlopen('http://127.0.0.1:3111'+p, timeout=5).read() for p in ('/readyz','/edge-readyz')]"]
+      interval: 15s
+      timeout: 12s
+      start_period: 240s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+  caddy:
+    image: caddy:2.8.1-alpine
+    environment:
+      TASKFLOW_DOMAIN: ${TASKFLOW_DOMAIN:?Set TASKFLOW_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL}
+    ports:
+      - '${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80'
+      - '${HTTP_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443'
+    volumes:
+      - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: {condition: service_healthy}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+volumes:
+  taskflow_data:
+    name: taskflow-ovhcloud-data
+  caddy_data:
+    name: taskflow-ovhcloud-caddy-data
+  caddy_config:
+    name: taskflow-ovhcloud-caddy-config

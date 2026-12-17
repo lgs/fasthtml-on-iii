@@ -1,0 +1,29 @@
+# Disposable preview only: Render Free does not support persistent disks.
+services:
+  - type: web
+    name: taskflow-preview
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.railway
+    healthCheckPath: /readyz
+    envVars:
+      - key: PORT
+        value: "3111"
+      - key: TASKFLOW_ALLOW_EPHEMERAL_STORAGE
+        value: "1"
+      - key: TASKFLOW_SESSION_SECRET
+        generateValue: true
+      - key: TASKFLOW_INVITE_SECRET
+        generateValue: true
+      - key: TASKFLOW_ADMIN_EMAIL
+        sync: false
+      - key: TASKFLOW_ADMIN_PASSWORD
+        sync: false
+      # Register a separate GitHub OAuth App for this preview. Enter its
+      # credentials privately in Render; never commit the client secret.
+      - key: TASKFLOW_PUBLIC_BASE_URL
+        value: https://taskflow-preview.onrender.com
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false

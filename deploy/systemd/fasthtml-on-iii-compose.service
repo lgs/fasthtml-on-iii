@@ -1,0 +1,18 @@
+[Unit]
+Description=TaskFlow iii Compose workers
+Requires=fasthtml-on-iii.service
+After=fasthtml-on-iii.service
+PartOf=fasthtml-on-iii.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/iii/fasthtml-on-iii
+EnvironmentFile=%h/iii/fasthtml-on-iii/.env
+Environment=PATH=%h/.nvm/versions/node/v24.16.0/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/iii/fasthtml-on-iii/deploy/start-compose.sh
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

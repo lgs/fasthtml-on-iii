@@ -1,0 +1,12 @@
+name: audit
+description: Durable audit lane - consumes task events from the 'audit' queue and records them to the audit_log table.
+dependencies:
+  database: "^0.5"
+scripts:
+  install: npm install
+  start: npx tsx src/index.ts
+env:
+  NODE_ENV: production
+resources:
+  cpus: 1
+  memory: 256

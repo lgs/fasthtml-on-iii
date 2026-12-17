@@ -1,0 +1,10 @@
+{
+    admin off
+    email {$ACME_EMAIL}
+}
+{$TASKFLOW_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy app:3111 {
+        flush_interval -1
+    }
+}

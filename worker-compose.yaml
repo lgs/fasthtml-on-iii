@@ -1,0 +1,190 @@
+namespace: default
+engine:
+  url: ws://127.0.0.1:49134
+  workers: {}
+containers:
+  context-manager:
+    worker: package://api.workers.iii.dev/context-manager
+    version: "latest"
+    start_after:
+    - llm-router
+  cron:
+    worker: package://api.workers.iii.dev/cron
+    version: "latest"
+  iii-directory:
+    worker: package://api.workers.iii.dev/iii-directory
+    version: "latest"
+  queue:
+    worker: package://api.workers.iii.dev/queue
+    version: "latest"
+  session-manager:
+    worker: package://api.workers.iii.dev/session-manager
+    version: "latest"
+  harness:
+    worker: package://api.workers.iii.dev/harness
+    version: "latest"
+    start_after:
+    - ade
+    - context-manager
+    - cron
+    - document
+    - fp
+    - ide
+    - iii-directory
+    - judge
+    - llm-router
+    - provider-anthropic
+    - provider-openai
+    - provider-openai-codex
+    - queue
+    - session-manager
+    - state
+  browser:
+    worker: package://api.workers.iii.dev/browser
+    version: "latest"
+  canvas:
+    worker: package://api.workers.iii.dev/canvas
+    version: "latest"
+    start_after:
+    - state
+  tasks:
+    worker: path://./workers/tasks
+    environment:
+      DOMAIN_DB_DIALECT: ${DOMAIN_DB_DIALECT:-sqlite}
+    version: 0.0.1
+    start_after:
+    - database
+    - auth
+    - queue
+    - cron
+  audit:
+    worker: path://./workers/audit
+    environment:
+      DOMAIN_DB_DIALECT: ${DOMAIN_DB_DIALECT:-sqlite}
+    version: 0.0.1
+    start_after:
+    - database
+    - queue
+  ui:
+    worker: path://./workers/ui
+    env_file:
+    - .env.taskflow
+    environment:
+      # Local UI runs in libkrun; iii Cloud must point this at its HTTP worker.
+      HTTP_EDGE_URL: ${HTTP_EDGE_URL:-http://100.96.0.1:3111}
+      DOMAIN_DB_DIALECT: ${DOMAIN_DB_DIALECT:-sqlite}
+    version: 0.0.1
+    start_after:
+    - state
+    - auth
+    - tasks
+    - http
+  state:
+    worker: package://api.workers.iii.dev/state
+    version: "latest"
+  http:
+    worker: package://api.workers.iii.dev/http
+    version: "latest"
+  database:
+    worker: package://api.workers.iii.dev/database
+    version: "latest"
+    start_after:
+    - secrets
+    - state
+  ade:
+    worker: package://api.workers.iii.dev/ade
+    version: "latest"
+  ide:
+    worker: package://api.workers.iii.dev/ide
+    version: "latest"
+  llm-router:
+    worker: package://api.workers.iii.dev/llm-router
+    version: "latest"
+    config_name: default-llm-router
+    start_after:
+    - secrets
+    - state
+  provider-openrouter:
+    worker: package://api.workers.iii.dev/provider-openrouter
+    version: "latest"
+    start_after:
+    - llm-router
+    - state
+  provider-openai-codex:
+    worker: package://api.workers.iii.dev/provider-openai-codex
+    version: "latest"
+    start_after:
+    - llm-router
+    - secrets
+    - state
+  auth:
+    worker: path://./workers/auth
+    env_file:
+    - .env.taskflow
+    environment:
+      DOMAIN_DB_DIALECT: ${DOMAIN_DB_DIALECT:-sqlite}
+      TASKFLOW_ADMIN_EMAIL: ${TASKFLOW_ADMIN_EMAIL:-luca.soave@gmail.com}
+      TASKFLOW_ADMIN_PASSWORD: ${TASKFLOW_ADMIN_PASSWORD:-}
+      TASKFLOW_SIGNUP_ENABLED: ${TASKFLOW_SIGNUP_ENABLED:-0}
+      TASKFLOW_INVITE_SECRET: ${TASKFLOW_INVITE_SECRET:-}
+      TASKFLOW_AUTH_MESH_ACL_CONFIRMED: '1'
+    version: 0.0.1
+    start_after:
+    - database
+    - state
+    - cron
+    working_dir: ./workers/auth
+  stream-edge:
+    worker: path://./workers/stream-edge
+    version: 0.0.1
+    start_after:
+    - auth
+    - tasks
+    - http
+    config_override:
+      ROUTE_PATH: /events-sse
+    environment:
+      ROUTE_PATH: /events-sse
+      HTTP_EDGE_URL: ${HTTP_EDGE_URL:-http://127.0.0.1:3111}
+  judge-typesafe:
+    worker: package://api.workers.iii.dev/judge-typesafe
+    version: "latest"
+  judge:
+    worker: package://api.workers.iii.dev/judge
+    version: "latest"
+    start_after:
+    - judge-typesafe
+  provider-anthropic:
+    worker: package://api.workers.iii.dev/provider-anthropic
+    version: "latest"
+    start_after:
+    - llm-router
+    - state
+  provider-openai:
+    worker: package://api.workers.iii.dev/provider-openai
+    version: "latest"
+    start_after:
+    - llm-router
+    - state
+  # added by compose::add
+  secrets:
+    worker: package://api.workers.iii.dev/secrets
+    version: "0.2.3"
+  # added by compose::add
+  fp:
+    worker: package://api.workers.iii.dev/fp
+    version: "0.4.5"
+  # added by compose::add
+  tmux:
+    worker: package://api.workers.iii.dev/tmux
+    version: "latest"
+    start_after:
+    - ade
+  # added by compose::add
+  sandbox-libkrun:
+    worker: package://api.workers.iii.dev/sandbox-libkrun
+    version: "0.3.1"
+  # added by compose::add
+  document:
+    worker: package://api.workers.iii.dev/document
+    version: "0.2.3"

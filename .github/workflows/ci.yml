@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-unit:
+    name: FastHTML unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Run hermetic unit suite
+        env:
+          WEBUI_OFFLINE: "1"
+          PYTHONPATH: src
+        run: uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests -q
+
+  domain-unit:
+    name: Auth, domain, lifecycle, migrations and restore
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix workers/auth
+      - run: npm ci --prefix workers/tasks
+      - run: npm ci --prefix workers/audit
+      - run: node --import ./workers/tasks/node_modules/tsx/dist/loader.mjs --test tests/auth/auth.test.ts tests/auth/invitations.test.ts tests/auth/monitor.test.ts tests/domain/domain.test.ts tests/domain/lifecycle.test.ts tests/domain/stream-cookie.test.ts
+      - name: Run disposable PostgreSQL release and domain gate
+        run: bash tests/domain/postgres-gate.sh
+      - run: python3 -m pip install PyYAML==6.0.3
+      - run: python3 -m unittest discover -s tests/domain -p 'test_*.py' -v
+      - run: python3 -m unittest discover -s tests/deploy -p 'test_*.py' -v
+      - run: bash -n deploy/ovhcloud/*.sh
+
+  typescript:
+    name: TypeScript worker typecheck
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [auth, tasks, audit, stream-edge]
+    defaults:
+      run:
+        working-directory: workers/${{ matrix.worker }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: workers/${{ matrix.worker }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  live-contract:
+    name: Live iii contract tests
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: workers/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - name: Verify registered worker surface
+        env:
+          III_URL: ${{ vars.III_URL }}
+          WEBUI_OFFLINE: "1"
+          PYTHONPATH: src
+        run: uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests/test_contract.py -q -m engine
+
+  engine-integration:
+    name: Live tenant and stream integration
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: workers/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - name: Run live integration suite
+        env:
+          III_URL: ${{ vars.III_URL }}
+          WEBUI_OFFLINE: "1"
+          PYTHONPATH: src
+        run: uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests/test_engine_integration.py ../../tests/test_queue_dlq.py -q -m engine
+
+  playwright:
+    name: Browser journey
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: self-hosted
+    defaults:
+      run:
+        working-directory: workers/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked --group dev
+      # System Chromium dependencies are provisioned once on the runner host
+      # (passwordless sudo is unavailable in the service session).
+      - name: Install Chromium for Playwright
+        # No --with-deps: system libraries are provisioned on the runner host
+        # (the service session has no passwordless sudo). Plain install only
+        # downloads the browser build matching the locked playwright version.
+        run: uv run --locked python -m playwright install chromium
+      - name: Run browser journey
+        env:
+          TASKFLOW_BASE_URL: http://localhost:3111
+        run: uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests/test_playwright_e2e.py -q -m browser
+
+  pilot-release-gate:
+    name: Isolated HTTPS pilot and restore gate
+    needs: [python-unit, domain-unit, typescript]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked --group dev
+        working-directory: workers/ui
+      - run: uv run --locked --group dev python -m playwright install --with-deps chromium
+        working-directory: workers/ui
+      - run: docker build -f Dockerfile.railway -t taskflow-railway:gate .
+      - run: deploy/railway/release-gate.sh taskflow-railway:gate
+      - run: deploy/ovhcloud/local-gate.sh taskflow-railway:gate

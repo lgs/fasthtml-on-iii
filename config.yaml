@@ -1,0 +1,8 @@
+# iii engine configuration.
+# Declare project workers in worker-compose.yaml and run `iii compose --up`.
+# Configure engine workers at runtime through the configuration worker (configuration::set).
+workers: []
+# The engine is supervised separately; route VM operations to the Compose adapter.
+sandbox:
+  adapter: sandbox-libkrun
+  namespace: default

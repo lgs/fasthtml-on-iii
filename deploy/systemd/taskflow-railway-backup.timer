@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily off-volume backup of the Railway TaskFlow pilot
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+Unit=taskflow-railway-backup.service
+
+[Install]
+WantedBy=timers.target

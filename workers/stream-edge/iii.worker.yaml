@@ -1,0 +1,10 @@
+name: stream-edge
+description: TaskFlow SSE streaming edge - authenticated cursor replay over the http provider (route /events).
+scripts:
+  install: npm install
+  start: npx tsx src/index.ts
+env:
+  NODE_ENV: production
+resources:
+  cpus: 1
+  memory: 256

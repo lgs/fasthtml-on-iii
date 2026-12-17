@@ -1,0 +1,26 @@
+FROM iiidev/iii:0.26.0 AS engine
+FROM node:24.16.0-bookworm-slim AS node
+FROM python:3.12-slim-trixie
+COPY --from=engine /app/iii /usr/local/bin/iii
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3t64 libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir uv==0.11.1 PyYAML==6.0.3
+WORKDIR /app
+COPY config.yaml worker-compose.yaml worker-compose.lock ./
+COPY workers ./workers
+COPY db ./db
+COPY deploy/railway/prepare.py ./deploy/railway/prepare.py
+RUN python deploy/railway/prepare.py \
+    && for worker in auth audit tasks stream-edge; do (cd workers/$worker && npm ci --include=dev); done \
+    && (cd workers/ui && uv sync --locked --no-dev) \
+    && iii compose build --frozen \
+    && mkdir -p /var/lib/taskflow/data /var/lib/taskflow/config \
+    && ln -s /var/lib/taskflow/data /app/data \
+    && ln -s /var/lib/taskflow/config /app/config
+COPY deploy/railway/start.py deploy/railway/observability.json ./deploy/railway/
+ENV III_DISABLE_TRACE_PAYLOADS=1 PYTHONUNBUFFERED=1 III_EXECUTION_CONTEXT=docker III_ENV=production
+EXPOSE 3111
+ENTRYPOINT ["python", "/app/deploy/railway/start.py"]

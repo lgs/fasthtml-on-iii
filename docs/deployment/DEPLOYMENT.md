@@ -1,0 +1,124 @@
+# Deployment and operations
+
+**Production:** [TaskFlow on iii Cloud](https://fasthtml-on-iii.iii.cloud) · [production console](https://cloud.iii.dev/luca-soave/fasthtml-on-iii/production/deployments). The connected repository is `lgs/fasthtml-on-iii`, branch `main`, manifest `worker-compose.yaml`. The cloud owns the engine, container groups, HTTPS ingress and managed resources. Local development uses SQLite and a separately supervised engine. These databases do not synchronize.
+
+This is the current runbook; the [December 17 migration and deployment log](III_CLOUD_MIGRATION_2026-12-17.md) records actual rollout evidence. [Legacy hosted runbooks](../old/deployment/LEGACY_DEPLOYMENT.md) are archived, not current production instructions.
+
+## Version pins
+
+All five app workers use iii SDK **0.26.0** (Python/Node dependency manifests and lockfiles); Python UI uses Python 3.12 and FastHTML 0.14.12. Node 24 is required for the local TypeScript test tooling. The local engine/Compose baseline is iii 0.26.0; use compatible versions together. Registry workers have independent versions, resolved by `worker-compose.lock` (many manifest selectors say `latest`, not an exact pin). iii Cloud manages its engine version independently. Do not infer cloud engine/registry versions from a local CLI or the historical Dockerfile pins.
+
+## iii Cloud
+
+### Configuration
+
+In the production console, verify the existing managed `database` alias `primary` is PostgreSQL (schema `public`, schema-owner permissions), Redis `default`, and RabbitMQ `default` are Ready. Confirm the settings below; do not recreate or rotate resources to fix application startup.
+
+| Setting | Value / scope |
+|---|---|
+| `DOMAIN_DB_DIALECT` | `postgres` — auth, tasks, audit, UI |
+| `TASKFLOW_SESSION_SECRET` | Persistent secret, at least 32 random characters — UI via `.env.taskflow.example` declaration |
+| `TASKFLOW_ADMIN_EMAIL` | Existing or initial admin account — auth |
+| `TASKFLOW_ADMIN_PASSWORD` | Private initial password (at least 16 characters, max 1024 bytes) — auth; needed only if no users exist |
+| `TASKFLOW_SIGNUP_ENABLED` | `0` unless explicitly inviting new users |
+| `TASKFLOW_INVITE_SECRET` | Distinct secret, at least 32 random characters, required for invitations when signup enabled — auth |
+| `HTTP_EDGE_URL` | `https://fasthtml-on-iii.iii.cloud` — UI and stream-edge (or verified private HTTP-worker base URL) |
+| `III_URL` | Platform-injected; **never override** with local addresses |
+| Release command | **Empty** — auth initializes the managed database on startup |
+| Settings → Web | **API only** — HTTP worker serves FastHTML application routes at their original paths |
+| Settings → Build & deploy → Health check | `/healthz`; use `/readyz` and `/edge-readyz` externally after routing is live |
+| Replicas | One UI and one stream-edge; owner-specific self-probes do not support arbitrary replica routing |
+
+Store values in **Config & secrets**. The manifest declares names, not values; `.env.taskflow.example` contains a value-free session-secret declaration. Never commit or upload the ignored `.env.taskflow`. Check the console's **Read by** column: a stored secret not assigned to a worker is not injected. Optional GitHub OAuth needs all three values passed to UI; see [authentication setup](../OAUTH-PROCESS.md#github-oauth-setup). OAuth was not exercised during the cloud migration.
+
+**Do not set `TASKFLOW_POSTGRES_URL` or `DATABASE_PRIMARY_DIRECT_URL` for this deployment.** The direct-URL binding was not usable in the observed cloud preview; auth now accesses the same `primary` database worker as tasks and audit. Cloud ignores the local engine section and sandbox adapter and installs dependencies from lockfiles rather than worker `scripts.install`; these plan notes are expected.
+
+### PostgreSQL migrations
+
+`workers/auth/src/postgres-bootstrap.ts` applies the checksummed SQL in `workers/auth/migrations/postgres/` through `database::beginTransaction`, `transactionQuery`/`transactionExecute`, and commit/rollback. A transaction-scoped advisory lock serializes bootstrap. The baseline corresponds to SQLite migrations 001–006; `taskflow_schema_migrations` records file names and SHA-256 checksums. Auth does not become ready until schema and state checks succeed. The first admin and schema commit together; invalid bootstrap credentials or broken migrations roll back. Restarts do not reset existing users' passwords. Once first login is confirmed and the database is backed up, the bootstrap password can be removed from cloud configuration; keep the admin email for invitation-review authorization.
+
+Never edit applied migrations, drop tables to fix drift or target a different database. Back up before schema changes. `workers/auth/migrate-postgres.mjs` remains an optional standalone direct-connection migration for non-cloud environments using a private `TASKFLOW_POSTGRES_URL`; it is not the cloud release command. SQLite data was **not imported** into managed PostgreSQL. Transferring existing data requires a separate reviewed export/import, reconciliation, backup and rollback plan.
+
+### Release
+
+1. Review the diff, manifest and dependency locks; run [tests](#tests). Ensure backup/restore coverage and operator access before a schema change.
+2. Push the reviewed commit to `main` (the production environment is configured to deploy on push). Alternatively choose **Deployments → New deployment** in the console and select the already published commit. Do not retry an old commit for a source-code defect. With a properly scoped deployment/read API key, the documented CLI alternative is `iii cloud deploy --commit "$SHA" --wait` (see [iii CLI reference](https://iii.dev/docs/using-iii/cli#managing-iii-cloud-deployments)).
+3. Watch Validation → Build → Resources → Config & secrets → Workers → Routes & TLS. Investigate the first error in the affected worker's logs. Do not change injected engine credentials or public ingress to mask an app failure.
+4. Confirm the exact revision is **Ready / Current**, then verify public endpoints and an authenticated browser session. Keep the prior known-good revision available for rollback.
+
+### Verification
+
+| Check | Expected |
+|---|---|
+| Auth startup log | `[auth] PostgreSQL schema ready`, then `initialized; cleanup and monitor observers active` |
+| `/healthz` | 200 `alive` (liveness only) |
+| `/readyz` | 200, `ready`, `engine_connected`, `bindings_verified` true |
+| `/edge-readyz` | 200, `ready` and `binding_verified` true |
+| `/login` | Actual TaskFlow sign-in page; admin reaches `/dashboard` |
+| `/events-sse` | 401 without auth; signed-in browser receives 200 `text/event-stream`, `retry` and `connected` frames |
+| Application journey | On approved test data: create/update/delete, replay and audit history, tenant isolation, logout |
+
+The platform health check alone does not establish application readiness. The public probes may get 404 until Routes & TLS finishes; once that stage is done their owner-specific replies must succeed. UI `/readyz` reports `streaming: disabled` because the Python `/events` bridge is intentionally disabled; the separate edge is live. Dashboard activity is not yet wired to SSE. The [migration log](III_CLOUD_MIGRATION_2026-12-17.md) distinguishes live checks from isolated tests; production CRUD was not mutated in that session.
+
+### Troubleshooting
+
+| Symptom | Action |
+|---|---|
+| Auth `42P01 relation "users" does not exist` | Verify dialect `postgres`, `primary` database/schema permissions and auth bootstrap log. Use code with the managed initializer; never manually drop/create tables. |
+| Missing direct DB secret or release task exits | Clear obsolete release command; use managed bootstrap revision. Do not enter literal `${DATABASE_PRIMARY_DIRECT_URL}` as a secret value. |
+| UI/edge `ConnectTimeout` | Local `100.96.0.1` and `127.0.0.1` are not cloud HTTP worker destinations. Check `HTTP_EDGE_URL`, scheme, route mode and exact route ownership. |
+| 404 at root or probe | While deploying, public ingress may not exist yet; after Ready, confirm API only, registrations and health/logs rather than adding a second web server. |
+| Session secret missing | Confirm its value-free declaration, secret saved and read by UI, new deployment uses saved config. |
+| Authenticated SSE 401 | Ensure signed-cookie-aware edge revision; verify `auth::verify` and current login. No cookie/token should be pasted into logs. |
+| WebSocket opening handshake timeout | Inspect engine and worker logs from same deploy/time; at shutdown this is often secondary. If platform endpoint fails across workers while engine should be Ready, escalate with deployment ID and redacted lines. Do not override `III_URL`. |
+| `compose::status` absent / tmux unavailable / provider not configured | Cloud runs containers, not the local daemon or desktop tools. These observed optional worker warnings did not prevent Ready. Configure only needed provider features; distinguish optional warnings from blockers. |
+
+### Backups, rollback and security
+
+- Before real data or a schema change, establish managed PostgreSQL recovery: encrypted backups, retention, offsite policy as appropriate, and a tested restore to an isolated database. Verify state/queue persistence and recovery separately. A Ready resource and a successful rollout are not backup/restore evidence.
+- Roll back to a known-compatible revision through the console; inspect data/schema compatibility first. The advisory/checksum mechanism prevents unsupported downgrades; restoring an older snapshot requires an explicit data-loss boundary and stopped writers. Do not delete the database, schema, cache or credentials casually.
+- Preserve the session secret and database resource; use a stable app hostname. Keep demo signup disabled. Confirm public ingress permits only authorized app routes; raw SDK WebSocket, database and private auth functions are not public APIs. `TASKFLOW_AUTH_MESH_ACL_CONFIRMED=1` is an acknowledgement, **not** ACL enforcement. Verify cloud access policies before accepting sensitive workloads.
+- Monitor readiness, database size and connections, oldest unacknowledged outbox event, queue/DLQ, backup age, and resource pressure. No high-availability, production restore or capacity claim is made by the migration log.
+
+## Local Linux host
+
+Install iii, Node 24 and `uv`. Local UI runs under the declared `sandbox-libkrun` adapter (Linux `/dev/kvm` and `libcap-ng0`); the app serves over a Unix socket to the HTTP worker. Maintain one engine and Compose daemon per namespace. In the ignored, mode-0600 `.env.taskflow`, set a persistent `TASKFLOW_SESSION_SECRET` and `TASKFLOW_ENV=development` for localhost HTTP; retain other local application settings. Set compose-interpolated auth values in the launching environment / `.env` as needed, and keep `.env` private. `DOMAIN_DB_DIALECT` defaults to `sqlite`. Avoid demo mode unless on isolated development with no production data.
+
+For a **new** local database, create the empty schema offline (`mkdir -p data; python3 db/migrate.py --sqlite ./data/iii.db` only if no database exists). The local schema runner does not create an administrator; use an existing local account/database or explicit isolated local demo (`TASKFLOW_DEMO_MODE=1` in `.env.taskflow`, never public). Verify the `database` worker uses the intended file. For an existing DB, follow the upgrade procedure below.
+
+From the repository root, separate terminals:
+
+```bash
+iii --config config.yaml
+iii compose --namespace default --engine ws://127.0.0.1:49134 --up --frozen --file worker-compose.yaml
+```
+
+Open <http://localhost:3111/login>. If an owning daemon already exists, use its `compose::up`, `compose::status`, or `compose::restart` functions rather than starting another. Worker/observer acceptance (`ready()` / `active`) is required; check actual HTTP behavior as above. Resolve reviewed registry artifacts with `iii compose build` when changing the manifest, inspect lock changes, and use frozen startup. Upgrading a binary does not restart a running engine/daemon; upgrade providers and consumers together.
+
+### Reboot-safe host startup
+
+The sample user units are in [`deploy/systemd/`](../../deploy/systemd/). Install only after reviewing their working directory, private `EnvironmentFile`, executable and Node PATH for this host. A host that needs to serve before login also needs user lingering. From an independent terminal use `systemctl --user status fasthtml-on-iii-compose.service` and `journalctl --user -u fasthtml-on-iii-compose.service`. Stop the owning service before starting a manual daemon; stopping shared workers interrupts Console/chat. A UI 404 can arise from corrupt Python `.dist-info`: inspect UI startup logs, rebuild the VM environment via its install script and restart through the owning daemon, not a second `uv run` process. See the [archived incident](../old/troubleshooting/TROUBLESHOOTING_UI_ROOT_404.md).
+
+### Local existing database
+
+Stop all writers (e.g. `systemctl --user stop fasthtml-on-iii-compose.service`); verify they stopped, keep an independent terminal. From root, with the actual SQLite path:
+
+```bash
+python3 db/upgrade.py --sqlite ./data/iii.db \
+  --backup-dir ./data/migration-backups --writers-stopped
+```
+
+The flag is an operator assertion. The script makes a private pre-migration SQLite backup, applies pending checksummed migrations and verifies integrity, foreign keys and invitation-access columns. On error keep writers stopped and inspect the backup; never restore over a running database. On success restart normally, verify sign-in, invitation review and health. SQLite backups include personal data but not full runtime config/secrets; retain a separate protected full-store backup. Never run this script against iii Cloud PostgreSQL.
+
+## Tests
+
+From `workers/ui` run `WEBUI_OFFLINE=1 PYTHONPATH=src uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests -q`. From root install the locked Node dependencies (`npm ci --prefix workers/<worker>` for auth, tasks, audit, stream-edge), run each `npm run typecheck`, then:
+
+```bash
+node --import ./workers/tasks/node_modules/tsx/dist/loader.mjs --test \
+  tests/auth/auth.test.ts tests/auth/invitations.test.ts tests/auth/monitor.test.ts \
+  tests/domain/domain.test.ts tests/domain/lifecycle.test.ts tests/domain/stream-cookie.test.ts
+bash tests/domain/postgres-gate.sh
+```
+
+The PostgreSQL gate uses disposable Docker PostgreSQL and synthetic credentials; it proves schema/bootstrap rollback, idempotency, domain/audit behavior, not cloud routing. Default Python excludes engine/browser tests. Run `-m engine` / `-m browser` only with a suitable isolated engine/app and permission to exercise test data. CI runs Python, Node unit and typecheck, PostgreSQL and legacy image gates; cloud deploy-on-push is separate from CI readiness. See [CI workflow](../../.github/workflows/ci.yml).

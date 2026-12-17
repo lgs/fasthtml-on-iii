@@ -1,0 +1,4 @@
+interface:
+  display_name: "Landing Page Optimization Team"
+  short_description: "Audit, rewrite, build, and measure landing pages"
+  default_prompt: "Use $landing-page-optimizer to optimize this existing landing page with evidence-backed copy, focused implementation, and responsive validation."

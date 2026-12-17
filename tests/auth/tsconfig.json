@@ -1,0 +1,5 @@
+{
+  "extends": "../../workers/auth/tsconfig.json",
+  "compilerOptions": { "typeRoots": ["../../workers/auth/node_modules/@types"], "types": ["node"] },
+  "include": ["../../workers/auth/src/**/*.ts", "./**/*.ts"]
+}

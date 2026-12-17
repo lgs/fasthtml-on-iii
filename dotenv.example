@@ -1,0 +1,37 @@
+# Local Linux host settings. Production runs on iii Cloud with Config & secrets.
+# See docs/deployment/DEPLOYMENT.md for current cloud/local operations.
+# Historical hosted provider instructions are under docs/old/deployment/.
+# Copy to .env (gitignored) and fill in. The engine injects III_URL into
+# workers automatically. The systemd units load this file for provider credentials.
+# UI sessions require a separate gitignored .env.taskflow file:
+# TASKFLOW_SESSION_SECRET=<a persistent random secret of at least 32 characters>
+# worker-compose.yaml passes that file to the UI, including its VM.
+# Engine WebSocket (defaults to ws://localhost:49134 when unset)
+III_URL=ws://localhost:49134
+
+# FastHTML dev reload for the ui worker (optional)
+WEBUI_LIVE=1
+
+# UI serves via a private Unix socket; the HTTP worker exposes port 3111.
+# User-facing invitation registration requires a separate private signing secret.
+# TASKFLOW_INVITE_SECRET=<at least 32 random characters; private runtime setting>
+# TASKFLOW_SIGNUP_ENABLED=1 enables invitation redemption, never open signup.
+
+# Auth worker only: existing account allowed to review /admin/invitations.
+# No admin privileges are inferred from cookies, request fields or tenant names.
+# Local: put this in .env.taskflow, which is loaded by auth and UI.
+# Production: set it in iii Cloud Config & secrets, not a source-controlled file.
+# TASKFLOW_ADMIN_EMAIL=your-existing-taskflow-account@example.com
+
+# GitHub OAuth (optional): create an OAuth App, never a GitHub App. GitHub Apps
+# require private keys/installations/webhooks that TaskFlow does not use.
+# Local callback: http://localhost:3111/redirect/github
+# Production callback: https://YOUR_PUBLIC_HOST/redirect/github
+# Keep the OAuth App client secret private; never place it in Git.
+# TASKFLOW_PUBLIC_BASE_URL=https://tasks.example.com
+# Local only: TASKFLOW_ENV=development and TASKFLOW_PUBLIC_BASE_URL=http://localhost:3111
+# GITHUB_CLIENT_ID=YOUR_OAUTH_APP_CLIENT_ID
+# GITHUB_CLIENT_SECRET=YOUR_OAUTH_APP_CLIENT_SECRET
+# Note: worker-compose.yaml loads .env.taskflow into the UI worker. For local
+# OAuth testing, put the four GitHub values above in that ignored file too, then
+# restart the project through its existing Compose daemon.

@@ -1,0 +1,515 @@
+What this repository is
+
+TaskFlow, is a working reference application that explores a distinctive architecture:
+
+A FastHTML application implemented as an iii worker, with UI, authentication, domain logic, persistence, audit, event streaming and infrastructure capabilities composed through the iii execution engine.
+
+FastHTML is therefore not merely a frontend placed in front of iii. The FastHTML application itself participates in the iii runtime as the ui worker. Its route handlers render HTML and translate browser/HTMX interactions into iii function invocations.
+
+The short version
+
+TaskFlow is a distributed task-management application built from ten production workers:
+
+Browser
+   |
+HTTPS
+   |
+http worker
+   |
+ui worker: FastHTML + HTMX
+   |
+iii engine
+   |
+   +-- auth worker
+   +-- tasks worker
+   +-- audit worker
+   +-- stream-edge worker
+   |
+   +-- database worker
+   +-- state worker
+   +-- queue worker
+   +-- cron worker
+
+
+The repository uses iii as the composition and execution fabric between bounded contexts. The UI does not access SQLite or implement task business rules directly. It invokes the appropriate worker through iii.
+
+A good one-sentence description would be:
+
+TaskFlow demonstrates how a server-rendered FastHTML application can be decomposed into independently owned capabilities and composed through iii without introducing a custom REST layer between them.
+
+1. The core architectural idea
+
+The central thesis in ARCHITECTURE.md is:
+
+FastHTML is an iii worker, not a conventional web application
+calling a separate iii-based backend.
+
+
+This creates three distinct layers:
+
+Browser interaction
+
+Server-rendered HTML
+HTMX requests and fragments
+Secure session cookie
+CSRF-protected mutations
+
+Application composition
+
+iii engine invocation
+Explicit worker functions
+Worker schemas and bounded contexts
+Direct request/reply, queues and replay channels
+
+Platform capabilities
+
+SQLite persistence
+Authoritative session state
+Durable queue
+Cron scheduling
+HTTP ingress
+
+The guiding rules are composition over monoliths, reuse before custom implementation, explicit worker boundaries, server-derived identity and separation between synchronous operations and durable side effects.
+
+2. What TaskFlow actually does
+
+Functionally, it is a multi-tenant task application supporting an HTTPS workflow that has been exercised for:
+
+Login
+Task creation
+Task completion
+Task deletion
+Logout
+Audit-event delivery
+Committed-event replay
+Session revocation and expiration
+
+The interesting outcome is not the task manager itself. The task manager acts as the reference workload used to prove the FastHTML-on-iii model.
+
+It demonstrates:
+
+Server-rendered FastHTML on a distributed execution runtime
+HTMX fragment updates
+Domain isolation through workers
+Direct iii function invocation instead of internal REST
+Transactional outbox processing
+Durable auditing with retry and dead-letter behaviour
+Tenant-isolated storage
+Server-side authoritative sessions
+SSE-based committed-event replay
+Production deployment on Railway and an OVHcloud VPS
+3. The ten-worker production runtime
+Worker	Implementation	Responsibilityui	Python, FastHTML	Pages, HTMX fragments, CSRF, session checks and HTTP relay
+tasks	TypeScript	Task commands, concurrency, idempotency and outbox replay
+auth	TypeScript	Password verification, sessions and login rate limiting
+audit	TypeScript	Durable audit-event consumption
+stream-edge	TypeScript	Authenticated SSE event replay
+database	iii registry worker	Named SQLite database
+state	iii registry worker	Sessions, cache state and rate counters
+queue	iii registry worker	Durable delivery, retries and dead-letter queue
+cron	iii registry worker	Recovery and scheduled processing
+http	iii registry worker	Public HTTP ingress and relay bindings
+
+Five capabilities are project-specific workers, while five are reused from the iii registry. The repository deliberately follows a “reuse before build” model.
+
+This checkout pins the iii host CLI, Python/TypeScript SDKs and image to version 0.26.0; registry workers have their own pinned versions and exact artifact hashes in the Compose lock. Hosted deployments adopt these pins only after a reviewed release.
+
+4. How a browser request moves through the system
+
+A normal task mutation follows this path:
+
+Browser
+  |
+  | POST /tasks + session cookie + CSRF token
+  v
+Railway ingress or Caddy
+  |
+  v
+http worker :3111
+  |
+  | invokes ui::http_entry
+  v
+FastHTML UI worker
+  |
+  | verifies CSRF and session
+  | invokes tasks::<command>
+  v
+iii engine
+  |
+  v
+tasks worker
+  |
+  | verifies authoritative identity
+  | writes task mutation
+  | writes command/idempotency data
+  | writes outbox event
+  | all in one SQLite transaction
+  v
+database worker
+  |
+  v
+FastHTML returns HTML fragment
+  |
+  v
+HTMX updates part of the page
+
+
+After the synchronous operation completes, durable audit delivery is handled independently:
+
+Transactional outbox
+       |
+       v
+Durable queue
+       |
+       v
+Audit worker
+       |
+       v
+Audit record in SQLite
+
+
+Cron recovery can sweep incomplete domain/outbox work, while the SSE edge can replay committed tenant events from a cursor.
+
+This separation is important:
+
+Direct invocation is used for synchronous queries and commands.
+Transactional outbox plus queue is used for durable side effects.
+Committed-event replay is used for SSE delivery.
+
+The repository explicitly avoids mixing those three channels.
+
+5. What the FastHTML worker owns
+
+The ui worker is intentionally thin. It owns:
+
+FastHTML route definitions
+FT-tree rendering
+HTMX fragments
+Browser session handling
+CSRF validation
+Authentication beforeware
+Translation from HTTP requests to iii invocations
+Translation from domain results to HTML responses
+
+It does not own:
+
+SQL
+Task-domain rules
+Password verification
+Durable session records
+Audit persistence
+Queue semantics
+Network integrations
+Direct filesystem access
+
+That boundary is the most important design decision in the repository. FastHTML remains the presentation layer, even though it runs as a first-class iii worker.
+
+6. Why there is no internal REST API
+
+A conventional implementation might look like:
+
+FastHTML -> REST API -> services -> database
+
+
+TaskFlow instead uses:
+
+FastHTML worker -> iii invocation -> domain worker
+
+
+The repository explicitly excludes a custom REST gateway between the UI and domain logic. Internal interactions are direct typed function invocations over the iii bus. The public http worker is retained for browser traffic and legitimate external HTTP consumers.
+
+This is where the architecture becomes strategically interesting for your FastHTML-on-iii thesis:
+
+HTTP is no longer the universal internal integration mechanism.
+Workers expose functions through a common execution fabric.
+UI and domain implementations may use different languages.
+Infrastructure capabilities can be composed from registry workers.
+Each worker declares only hard lifecycle dependencies.
+The application can be decomposed without building a mesh of bespoke service APIs.
+7. Authentication is not OAuth
+
+Despite the name OAUTH-PROCESS.md, the repository currently implements first-party password authentication, not OAuth 2.0 or OpenID Connect.
+
+There is currently:
+
+No external identity provider
+No authorisation redirect
+No callback endpoint
+No authorisation-code exchange
+No PKCE
+No access or refresh token
+No OIDC ID token validation
+
+The implemented login flow is:
+
+Browser
+  |
+  | email + password + CSRF
+  v
+UI worker
+  |
+  | auth::login
+  v
+Auth worker
+  |
+  +-- rate-limit attempts through state worker
+  +-- load user through database worker
+  +-- verify scrypt password
+  +-- create UUID session
+  +-- store authoritative session in state worker
+  |
+  v
+UI stores only an authentication reference
+in the signed browser session
+
+
+The authoritative session lasts seven days and is checked through auth::verify on every authenticated request. Verification is not cached. Deleting the state record immediately revokes the session.
+
+Passwords use scrypt with N=16384, and comparisons are timing-safe. Login limits are 10 attempts per normalised email and 50 per real IP within 15 minutes, although the documented UDS deployment means the client IP can become unknown, collapsing the IP dimension into a shared bucket.
+
+8. Security model
+
+The repository has a reasonably serious application-security design for a reference implementation:
+
+Identity and authorisation
+
+The browser cannot submit a tenant_id or user identity and have it trusted. Identity is derived from the server-verified session and inserted into req.scope["auth"]. Every SQL operation is tenant-scoped using the verified tenant identifier.
+
+CSRF protection
+
+Mutating requests use a double-submit CSRF token, accepted from the form field or X-CSRF-Token. The token is checked against the signed browser session and rotated on login or authentication failure. Logout is POST-only.
+
+Browser security
+
+Application responses include:
+
+Content Security Policy
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Same-origin referrer policy
+Secure HttpOnly cookies in public deployments
+Registration
+
+Production registration is invite-only, with email-bound, expiring, single-use invitations. A separate demo mode can provision unknown emails into t-demo, but the documentation explicitly warns that demo mode must not be enabled on an internet-facing deployment.
+
+9. Repository structure
+
+From AGENTS.md, the repository is organised approximately as follows:
+
+fasthtml-on-iii/
+├── config/
+├── config.yaml
+├── worker-compose.yaml
+│
+├── workers/
+│   ├── ui/              # Python + FastHTML
+│   ├── auth/            # TypeScript
+│   ├── tasks/           # TypeScript
+│   ├── audit/           # TypeScript
+│   └── stream-edge/     # TypeScript
+│
+├── agents/              # Shared/agent-oriented capabilities
+├── skills/              # Reusable skills
+├── db/                  # Database and migration assets
+├── tests/
+│   ├── domain/
+│   ├── auth/
+│   └── deployment/
+│
+├── deploy/              # Provider and release scripts
+└── docs/
+    ├── ARCHITECTURE.md
+    ├── OAUTH-PROCESS.md
+    ├── deployment/
+    ├── TODO-NEXT.md
+    └── old/
+
+
+The local host configuration reportedly includes 25 workers, including agent tools, while the production dependency closure contains only the ten workers required by TaskFlow.
+
+10. Local execution
+
+The documented local startup process uses two terminals.
+
+Terminal 1: start iii
+cd /home/luca/iii/fasthtml-on-iii
+iii --config config.yaml
+
+Terminal 2: launch the worker composition
+cd /home/luca/iii/fasthtml-on-iii
+
+iii compose \
+  --namespace default \
+  --engine ws://127.0.0.1:49134 \
+  --up \
+  --frozen \
+  --file worker-compose.yaml
+
+
+A second Compose daemon should not be started when one already controls that engine and namespace; the existing daemon’s compose::up trigger should be used instead.
+
+The public HTTP worker listens on port 3111, while the iii engine uses WebSocket port 49134 locally.
+
+11. Testing model
+
+The default Python test suite is:
+
+uv run --locked --group dev \
+  python -m pytest \
+  -c tests/pytest.ini \
+  tests -q
+
+
+The default configuration excludes tests marked engine or browser. Engine tests require a running iii engine, while browser tests require Playwright and a running application. These can be selected with -m engine or -m browser. TypeScript tests have dedicated harnesses under tests/domain/ and tests/auth/.
+
+The production browser journey is documented as having verified HTTPS login, creation, completion, deletion and logout. Isolated integration tests also exercised dead-lettering, discard and redrive behaviour.
+
+12. Deployment model
+
+The same production image and ten-worker runtime are deployed to:
+
+Railway
+An OVHcloud VPS
+
+Each target owns an independent SQLite volume. They are separate deployments and do not synchronise application data.
+
+The production container runs the Python and TypeScript workers as native processes. It does not expose the iii management port publicly and does not use worker microVMs. Railway or Caddy terminates TLS, then forwards traffic to the http worker.
+
+The documented Railway setup uses:
+
+One replica
+Region europe-west4-drams3a
+A 500 MB volume
+/var/lib/taskflow as the persistent mount
+/var/lib/taskflow/data/iii.db as the SQLite database
+Approximately 644 MiB observed memory usage under a 1 GiB limit
+
+Deployment overlap is disabled, so replacement releases can cause downtime. The volume and session secret must be preserved across releases.
+
+13. What is production-ready and what is not
+Demonstrated
+Ten-worker application startup and health gating
+HTTPS browser workflow
+Password authentication and session revocation
+Tenant-isolated task operations
+Transactional command and outbox writes
+Durable audit delivery
+Queue retry, dead-letter and redrive behaviour
+SQLite persistence across local container replacement
+Railway and OVHcloud deployment packaging
+Readiness and worker-heartbeat checks
+Still limited or incomplete
+Only one production replica
+SQLite is a scaling boundary
+Multi-replica failover is untested
+Load behaviour is untested
+Deployment replacement may interrupt service
+UI live updating via SSE is not yet wired
+/events-sse exists, but the dashboard does not consume it
+No OAuth/OIDC integration
+No external uptime monitoring
+No capacity alerting
+Append-only audit, command and outbox data lack a completed archival/retention contract
+PostgreSQL migration has not been implemented or validated
+
+So I would classify it as:
+
+A credible production-shaped reference implementation and private-beta application, but not yet a horizontally scalable or highly available platform.
+
+14. Important implementation discoveries
+
+The repository documents several real integration issues encountered while combining FastHTML and iii:
+
+The Python iii SDK’s futures run on a background event loop, requiring run_coroutine_threadsafe when FastHTML’s UI thread invokes iii.
+The UI uses a Unix domain socket because VM loopback connectivity was unavailable in the tested worker environment.
+POST bodies arrive through a request_body channel rather than a normal body field.
+GET request channels must not be read indefinitely.
+state::set does not supply native TTL semantics in this implementation, so session expiration is enforced on reads.
+FastHTML router behaviour required native route decorators and explicit HTTP methods.
+FastHTML exception handlers return plain Starlette responses rather than FT responses.
+Certain iii stream and parameterised-route issues required documented workarounds.
+
+This makes the repository useful beyond the demo itself. It is also a compatibility knowledge base for integrating FastHTML with iii 0.26.0.
+
+15. What AGENTS.md is for
+
+AGENTS.md is not application documentation for end users. It is the operating contract for coding agents working inside the repository.
+
+It tells an agent:
+
+Where runtime configuration and source code live
+Which commands to use for development and testing
+Which naming conventions to preserve
+Not to edit generated .iii/compose/ files
+To put project worker definitions in worker-compose.yaml
+To keep generated state, credentials and local data out of commits
+How to describe validation and deployment impact in pull requests
+To consult the deployment and rollback documentation before changing release scripts
+
+In other words, it encodes the repository’s engineering guardrails for autonomous or assisted development.
+
+16. My architectural assessment
+What is especially strong
+The architecture proves the real thesis
+
+This is not simply “FastHTML deployed by iii”. FastHTML has been integrated into the worker composition model, while its normal responsibilities remain constrained to presentation and browser interaction.
+
+The boundaries are unusually explicit
+
+The repository clearly distinguishes:
+
+Browser presentation
+Authentication
+Domain commands
+Persistence
+Durable side effects
+Replay/event delivery
+Infrastructure workers
+
+That is much stronger than splitting code into folders while retaining one logical monolith.
+
+It avoids internal HTTP theatre
+
+Many microservice demonstrations introduce REST APIs merely to claim service separation. TaskFlow uses iii’s native invocation model for internal composition and only exposes HTTP at the real external boundary.
+
+It demonstrates polyglot composition
+
+The UI is Python/FastHTML, while major domain workers are TypeScript. They coexist through the same execution fabric.
+
+It treats failure semantics seriously
+
+Transactional outbox, idempotency, retries, dead-lettering, recovery sweeps and readiness gating make this more than a simple CRUD demo.
+
+The major architectural constraint
+
+Despite being decomposed into workers, production still runs inside:
+
+one container
++ one iii engine
++ one SQLite database
++ one persistent volume
++ one replica
+
+
+This is not inherently wrong. It gives TaskFlow the structural decomposition of distributed software with the deployment simplicity of a modular monolith.
+
+But it means that the current application demonstrates logical distribution and composability, not full infrastructure-level fault isolation or horizontal scalability. A failure of the container, engine or volume affects the complete application.
+
+That distinction should be made explicit whenever you present the project to distributed-systems engineers.
+
+Final explanation
+
+The repository is best understood as three things at once:
+
+A real TaskFlow web application
+ A secure, multi-tenant task manager using FastHTML and HTMX.
+
+A FastHTML-on-iii reference architecture
+ FastHTML is a first-class iii worker, delegating domain and platform capabilities through native iii composition.
+
+An architectural experiment in composable software
+ It investigates whether an application can retain monolith-like deployment simplicity while gaining explicit bounded contexts, polyglot workers, reusable infrastructure capabilities and durable distributed-system semantics.
+
+The sharpest description is:
+
+TaskFlow is a production-shaped proof that a FastHTML application can live inside iii’s execution fabric: server-rendered at the edge, function-composed internally, and decomposed by capability without requiring a web of internal REST services.

@@ -1,0 +1,14 @@
+{
+  "sampling_ratio": 0.05,
+  "memory_max_spans": 5000,
+  "trace_storage": {
+    "enabled": true,
+    "directory": "./data/observability/traces",
+    "max_disk_bytes": 67108864,
+    "retention_seconds": 86400,
+    "memory_max_bytes": 16777216,
+    "memory_low_watermark_ratio": 0.75,
+    "pending_max_age_seconds": 60,
+    "max_attribute_bytes": 4096
+  }
+}

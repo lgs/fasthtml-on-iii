@@ -1,0 +1,20 @@
+name: ui
+description: FastHTML hypermedia frontend - renders pages/fragments and translates HTMX interactions into iii engine calls.
+runtime:
+  # Base OCI image used as the worker rootfs.
+  base_image: docker.io/iiidev/python:latest
+scripts:
+  install: pip install uv && uv sync --locked --no-dev
+  # Compose owns worker lifecycle; avoid a second watcher restarting on runtime files.
+  # Existing VM images need the bootstrap too: restart does not rerun install.
+  start: sh -c 'exec "$UV_PROJECT_ENVIRONMENT/bin/python" src/main.py'
+env:
+  # Keep dependencies VM-local and separate from copied or corrupt workspace environments.
+  UV_PROJECT_ENVIRONMENT: /opt/taskflow-ui-venv
+  PYTHONUNBUFFERED: "1"   # III_URL is injected by the engine environment
+  # 0.21.x Python SDK: OTel exporter init can stall before the WS connect,
+  # silently blocking worker registration. Traces for this worker disabled.
+  OTEL_ENABLED: "false"
+resources:
+  cpus: 1
+  memory: 512

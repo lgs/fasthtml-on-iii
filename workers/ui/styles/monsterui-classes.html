@@ -1,0 +1,186 @@
+<title>Build decomposed web apps without a custom internal REST layer. · TaskFlow</title>
+<a href="#main-content" class="skip-link">Skip to content</a><header class="topbar">
+  <nav aria-label="Main navigation" class="topbar-inner">
+<a href="/" class="brand">TaskFlow</a>    <div class="nav-links">
+<a href="/about">About</a>    </div>
+    <div class="nav-links account">
+<a href="/login">Sign in</a>    </div>
+  </nav>
+</header>
+<main tabindex="-1" id="main-content" class="container">  <div role="alert" tabindex="-1" aria-atomic="true" id="error-region"></div>
+  <div class="landing">
+    <section class="landing-hero">
+      <div class="landing-hero-copy">
+        <p class="landing-eyebrow">
+<span class="landing-dot"></span>FastHTML × iii · REFERENCE APPLICATION        </p>
+        <h1>
+FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
+        <p class="landing-lead">Prove zero-gate REST-less capability composition using a live Task Manager built on the iii execution engine. Inspect the TypeScript domain logic and transactional SQLite outbox fabric—no framework fluff.</p>
+        <div class="landing-actions">
+<a href="/request-invitation" class="landing-button">Request Sandbox Access</a><a href="/request-invitation" class="landing-button landing-button-secondary">Request Source Code</a>        </div>
+        <p class="landing-caption">⚡ Private pilot review. Fully operational system.</p>
+<a href="#architecture" class="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">View System Architecture Blueprint ↓</a>      </div>
+      <div aria-label="Task creation request path" class="landing-terminal">
+        <div class="terminal-bar">
+<span>ONE REQUEST, END TO END</span><span>01 / CREATE TASK</span>        </div>
+        <div class="request-body">
+          <p class="request-browser">Browser + HTMX</p>
+          <p class="request-arrow">↓ HTTPS</p>
+          <div class="request-step">
+<span class="request-tag">http</span>Public ingress → ui::http_entry          </div>
+          <p class="request-arrow">↓</p>
+          <div class="request-step">
+<span class="request-tag">ui</span>FastHTML · session + CSRF checks          </div>
+          <p class="request-arrow">↓ iii invocation</p>
+          <div class="request-step">
+<span class="request-tag">tasks</span>Task + command + outbox → SQLite          </div>
+          <p class="request-async">↳ Queue → audit worker</p>
+        </div>
+        <div class="terminal-bottom">
+<span>HTML fragment → browser</span><span>Synchronous result / durable side effects</span>        </div>
+      </div>
+    </section>
+    <div aria-label="Architecture at a glance" class="landing-proof">
+      <div>
+<span>10</span>        <p>production workers</p>
+      </div>
+      <div>
+<span>2</span>        <p>application languages</p>
+      </div>
+      <div>
+<span>5 + 5</span>        <p>custom + registry workers</p>
+      </div>
+      <div>
+<span>0</span>        <p>custom internal REST gateways</p>
+      </div>
+    </div>
+    <section id="architecture" class="landing-section scroll-mt-28">
+      <p class="landing-eyebrow">01 / THE COMPOSITION</p>
+      <h2>Ten capabilities. One execution fabric.</h2>
+      <p class="landing-section-intro">The UI renders HTML. Domain workers own decisions. Registry workers provide infrastructure. Expand a worker to inspect its role and a representative function.</p>
+      <div class="runtime-map">
+        <div class="runtime-ingress">
+<span>BROWSER</span><span>HTTPS → http → ui</span>        </div>
+        <div class="runtime-engine">
+          <h3>iii execution engine</h3>
+          <p>Function invocation · queue delivery · committed-event replay</p>
+        </div>
+        <div class="worker-columns">
+          <div>
+            <p class="worker-group-label">APPLICATION WORKERS</p>
+<details class="worker-node"><summary><span class="worker-name">ui</span><span class="worker-language">Python / FastHTML</span></summary>              <p>Renders pages and HTMX fragments; verifies browser sessions and CSRF before invoking domain functions.</p>
+<pre><code>await call("tasks::list", {"session_id": session_id, ...})</code></pre></details><details class="worker-node"><summary><span class="worker-name">tasks</span><span class="worker-language">TypeScript</span></summary>              <p>Owns task commands, idempotency and transactional outbox writes. Identity comes from a verified session.</p>
+<pre><code>tasks::create</code></pre></details><details class="worker-node"><summary><span class="worker-name">auth</span><span class="worker-language">TypeScript</span></summary>              <p>Verifies passwords and authoritative sessions; owns rate limiting and invitation-based signup.</p>
+<pre><code>auth::login → auth::verify → auth::logout</code></pre></details><details class="worker-node"><summary><span class="worker-name">audit</span><span class="worker-language">TypeScript</span></summary>              <p>Consumes durable audit events with queue retry and dead-letter handling.</p>
+<pre><code>Outbox → queue → audit → database</code></pre></details><details class="worker-node"><summary><span class="worker-name">stream-edge</span><span class="worker-language">TypeScript</span></summary>              <p>Authenticates SSE requests and replays committed tenant events. Dashboard live updates are not yet connected.</p>
+<pre><code>GET /events-sse</code></pre></details>          </div>
+          <div>
+            <p class="worker-group-label">REGISTRY WORKERS</p>
+<details class="worker-node"><summary><span class="worker-name">database</span><span class="worker-language">SQLite</span></summary>              <p>Provides named SQLite storage. Task, command and outbox records commit together.</p>
+<pre><code>database::beginTransaction → commitTransaction</code></pre></details><details class="worker-node"><summary><span class="worker-name">state</span><span class="worker-language">Session state</span></summary>              <p>Stores authoritative session records and rate counters; session expiry is enforced on reads.</p>
+<pre><code>state::get · state::set · state::delete</code></pre></details><details class="worker-node"><summary><span class="worker-name">queue</span><span class="worker-language">Durable delivery</span></summary>              <p>Delivers background work with retries and dead-letter recovery.</p>
+<pre><code>Durable delivery → retry → dead letter → redrive</code></pre></details><details class="worker-node"><summary><span class="worker-name">cron</span><span class="worker-language">Scheduling</span></summary>              <p>Schedules recovery sweeps for incomplete domain and outbox work.</p>
+<pre><code>Scheduled recovery → outbox processing</code></pre></details><details class="worker-node"><summary><span class="worker-name">http</span><span class="worker-language">HTTP ingress</span></summary>              <p>Accepts browser traffic and relays requests into the FastHTML worker.</p>
+<pre><code>ui::http_entry</code></pre></details>          </div>
+        </div>
+      </div>
+      <p class="landing-caption">These are capability boundaries. Production currently runs one container, one engine and one SQLite volume.</p>
+    </section>
+    <section class="landing-section">
+      <p class="landing-eyebrow">02 / THE ENGINEERING PAYOFF</p>
+      <h2>Clear boundaries. Less integration glue. Recoverable background work.</h2>
+      <div class="landing-pillars">
+        <div class="landing-pillar">
+<span class="pillar-number">01</span>          <h3>Keep presentation separate from domain rules.</h3>
+          <p>FastHTML renders pages; HTMX updates fragments. The UI invokes domain workers through iii rather than a custom internal REST gateway, keeping task rules out of route handlers and making ownership easier to follow.</p>
+        </div>
+        <div class="landing-pillar">
+<span class="pillar-number">02</span>          <h3>Commit changes. Retry audit delivery.</h3>
+          <p>Task mutations, command records and outbox events commit in one SQLite transaction. Queued audit delivery runs separately, with retries and recovery sweeps—so a failed delivery can be retried without repeating the task mutation.</p>
+        </div>
+        <div class="landing-pillar">
+<span class="pillar-number">03</span>          <h3>Choose languages by responsibility.</h3>
+          <p>Python owns presentation; TypeScript owns authentication and domain logic. Five registry workers provide storage, state, queues, scheduling and HTTP ingress—an inspectable example of capability composition without implementing every platform service yourself.</p>
+        </div>
+      </div>
+    </section>
+    <section class="landing-section">
+      <p class="landing-eyebrow">03 / THE TRADEOFFS</p>
+      <h2>Service boundaries, with a compact deployment.</h2>
+      <p class="landing-section-intro">These are common deployment patterns, not guarantees about every monolith or service architecture.</p>
+      <div role="region" aria-label="Architecture comparison" tabindex="0" class="landing-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Concern</th>
+              <th scope="col">Single-process app</th>
+              <th scope="col">Separate services</th>
+              <th scope="col">TaskFlow today</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Internal calls</th>
+              <td>In-process methods</td>
+              <td>Network APIs / RPC</td>
+              <td>iii worker functions</td>
+            </tr>
+            <tr>
+              <th scope="row">Presentation</th>
+              <td>Framework of choice</td>
+              <td>Framework of choice</td>
+              <td>FastHTML + HTMX</td>
+            </tr>
+            <tr>
+              <th scope="row">Side effects</th>
+              <td>App-managed jobs</td>
+              <td>Queue + service consumers</td>
+              <td>Outbox + durable queue</td>
+            </tr>
+            <tr>
+              <th scope="row">Storage</th>
+              <td>Application choice</td>
+              <td>Shared or per-service</td>
+              <td>Tenant-scoped, shared SQLite</td>
+            </tr>
+            <tr>
+              <th scope="row">Failure boundary</th>
+              <td>Application process</td>
+              <td>Service / infrastructure</td>
+              <td>Shared container, engine and volume</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="get-started" class="landing-start landing-section">
+      <div>
+        <p class="landing-eyebrow">04 / EXPLORE IT YOURSELF</p>
+        <h2>Inspect the architecture. Try the sandbox. Run it locally.</h2>
+        <p>Follow a request through the ten-worker runtime, then fork the repository and use the locked worker composition to explore the stack locally.</p>
+        <div class="landing-resource-links">
+<a href="https://github.com/lgs/fasthtml-on-iii/blob/main/docs/ARCHITECTURE.md">Architecture blueprint ↗</a><a href="https://github.com/lgs/fasthtml-on-iii/blob/main/README.md">Local setup ↗</a>        </div>
+      </div>
+      <div class="landing-access">
+        <h3>Test the live sandbox</h3>
+        <p>Submit an invitation request for admin approval to try the OVHcloud VPS sandbox. Already invited? Create your account, then sign in to create, complete and delete tasks.</p>
+        <div class="landing-actions">
+<a href="/login" class="landing-button">Sign in to TaskFlow</a><a href="/signup" class="landing-button landing-button-secondary">Use an invitation</a>        </div>
+        <p class="landing-caption">scrypt password hashing · rate-limited login · CSRF-protected mutations</p>
+      </div>
+    </section>
+    <section class="landing-notes">
+      <h2>Built to inspect, including the limits.</h2>
+      <ul>
+        <li>Pinned iii 0.26.0 CLI and SDKs, with exact registry artifacts in worker-compose.lock.</li>
+        <li>First-party password authentication with scrypt; authoritative sessions support revocation.</li>
+        <li>Single-replica SQLite deployment. Horizontal scaling, failover and load behaviour remain unvalidated.</li>
+        <li>Committed-event SSE replay exists; the dashboard does not yet consume it.</li>
+      </ul>
+<a href="https://github.com/lgs/fasthtml-on-iii/blob/main/docs/deployment/DEPLOYMENT.md">Read the operational documentation ↗</a>    </section>
+    <footer class="landing-footer">
+<span>TaskFlow / FastHTML × iii</span>      <div>
+<a href="/about">About</a><a href="https://github.com/lgs/fasthtml-on-iii">Source</a><a href="https://www.fastht.ml/">FastHTML</a><a href="https://iii.dev/">iii.dev</a>      </div>
+    </footer>
+  </div>
+</main>
