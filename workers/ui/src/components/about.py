@@ -52,6 +52,6 @@ def about_page(csrf, email=None):
     flush()
     return page(
         "About", Article(*sections, cls="landing"),
-        Footer(A("TaskFlow", href="/"), Div(A("Home", href="/"), A("About", href="/about", aria_current="page")), cls="landing landing-footer"),
+        Footer(A("TaskFlow", href="/"), Div(A("Open dashboard", href="/dashboard") if email else A("Create account", href="/signup"), A("Sign in", href="/login") if not email else None, A("View source on GitHub ↗", href="https://github.com/lgs/fasthtml-on-iii")), cls="landing landing-footer"),
         active="about", email=email, csrf=csrf,
     )

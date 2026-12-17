@@ -20,8 +20,6 @@ In the production console, verify the existing managed `database` alias `primary
 | `TASKFLOW_SESSION_SECRET` | Persistent secret, at least 32 random characters — UI via `.env.taskflow.example` declaration |
 | `TASKFLOW_ADMIN_EMAIL` | Existing or initial admin account — auth |
 | `TASKFLOW_ADMIN_PASSWORD` | Private initial password (at least 16 characters, max 1024 bytes) — auth; needed only if no users exist |
-| `TASKFLOW_SIGNUP_ENABLED` | `0` unless explicitly inviting new users |
-| `TASKFLOW_INVITE_SECRET` | Distinct secret, at least 32 random characters, required for invitations when signup enabled — auth |
 | `HTTP_EDGE_URL` | `https://fasthtml-on-iii.iii.cloud` — UI and stream-edge (or verified private HTTP-worker base URL) |
 | `III_URL` | Platform-injected; **never override** with local addresses |
 | Release command | **Empty** — auth initializes the managed database on startup |
@@ -29,13 +27,13 @@ In the production console, verify the existing managed `database` alias `primary
 | Settings → Build & deploy → Health check | `/healthz`; use `/readyz` and `/edge-readyz` externally after routing is live |
 | Replicas | One UI and one stream-edge; owner-specific self-probes do not support arbitrary replica routing |
 
-Store values in **Config & secrets**. The manifest declares names, not values; `.env.taskflow.example` contains a value-free session-secret declaration. Never commit or upload the ignored `.env.taskflow`. Check the console's **Read by** column: a stored secret not assigned to a worker is not injected. Optional GitHub OAuth needs all three values passed to UI; see [authentication setup](../OAUTH-PROCESS.md#github-oauth-setup). OAuth was not exercised during the cloud migration.
+Store values in **Config & secrets**. The manifest declares names, not values; `.env.taskflow.example` contains a value-free session-secret declaration. Never commit or upload the ignored `.env.taskflow`. Check the console's **Read by** column: a stored secret not assigned to a worker is not injected. Open email/password registration is enabled by code, not a feature flag. The old signup flag and invitation secret are no longer used; remove their stored cloud values after the new revision is verified. Historical invitation tables remain intact (no data deletion). GitHub OAuth needs all three values passed to UI; see [authentication setup](../OAUTH-PROCESS.md#github-oauth-setup). OAuth was not exercised during the cloud migration.
 
 **Do not set `TASKFLOW_POSTGRES_URL` or `DATABASE_PRIMARY_DIRECT_URL` for this deployment.** The direct-URL binding was not usable in the observed cloud preview; auth now accesses the same `primary` database worker as tasks and audit. Cloud ignores the local engine section and sandbox adapter and installs dependencies from lockfiles rather than worker `scripts.install`; these plan notes are expected.
 
 ### PostgreSQL migrations
 
-`workers/auth/src/postgres-bootstrap.ts` applies the checksummed SQL in `workers/auth/migrations/postgres/` through `database::beginTransaction`, `transactionQuery`/`transactionExecute`, and commit/rollback. A transaction-scoped advisory lock serializes bootstrap. The baseline corresponds to SQLite migrations 001–006; `taskflow_schema_migrations` records file names and SHA-256 checksums. Auth does not become ready until schema and state checks succeed. The first admin and schema commit together; invalid bootstrap credentials or broken migrations roll back. Restarts do not reset existing users' passwords. Once first login is confirmed and the database is backed up, the bootstrap password can be removed from cloud configuration; keep the admin email for invitation-review authorization.
+`workers/auth/src/postgres-bootstrap.ts` applies the checksummed SQL in `workers/auth/migrations/postgres/` through `database::beginTransaction`, `transactionQuery`/`transactionExecute`, and commit/rollback. A transaction-scoped advisory lock serializes bootstrap. The baseline corresponds to SQLite migrations 001–006; `taskflow_schema_migrations` records file names and SHA-256 checksums. Auth does not become ready until schema and state checks succeed. The first admin and schema commit together; invalid bootstrap credentials or broken migrations roll back. Restarts do not reset existing users' passwords. Once first login is confirmed and the database is backed up, the bootstrap password can be removed from cloud configuration; keep the bootstrap email in private configuration if needed for recovery.
 
 Never edit applied migrations, drop tables to fix drift or target a different database. Back up before schema changes. `workers/auth/migrate-postgres.mjs` remains an optional standalone direct-connection migration for non-cloud environments using a private `TASKFLOW_POSTGRES_URL`; it is not the cloud release command. SQLite data was **not imported** into managed PostgreSQL. Transferring existing data requires a separate reviewed export/import, reconciliation, backup and rollback plan.
 
@@ -77,7 +75,7 @@ The platform health check alone does not establish application readiness. The pu
 
 - Before real data or a schema change, establish managed PostgreSQL recovery: encrypted backups, retention, offsite policy as appropriate, and a tested restore to an isolated database. Verify state/queue persistence and recovery separately. A Ready resource and a successful rollout are not backup/restore evidence.
 - Roll back to a known-compatible revision through the console; inspect data/schema compatibility first. The advisory/checksum mechanism prevents unsupported downgrades; restoring an older snapshot requires an explicit data-loss boundary and stopped writers. Do not delete the database, schema, cache or credentials casually.
-- Preserve the session secret and database resource; use a stable app hostname. Keep demo signup disabled. Confirm public ingress permits only authorized app routes; raw SDK WebSocket, database and private auth functions are not public APIs. `TASKFLOW_AUTH_MESH_ACL_CONFIRMED=1` is an acknowledgement, **not** ACL enforcement. Verify cloud access policies before accepting sensitive workloads.
+- Preserve the session secret and database resource; use a stable app hostname. Keep demo signup disabled; configure ingress abuse/rate controls and monitor account/session capacity for public registration. Email/password signup does not verify mailboxes. Confirm public ingress permits only authorized app routes; raw SDK WebSocket, database and private auth functions are not public APIs. `TASKFLOW_AUTH_MESH_ACL_CONFIRMED=1` is an acknowledgement, **not** ACL enforcement. Verify cloud access policies before accepting sensitive workloads.
 - Monitor readiness, database size and connections, oldest unacknowledged outbox event, queue/DLQ, backup age, and resource pressure. No high-availability, production restore or capacity claim is made by the migration log.
 
 ## Local Linux host
@@ -119,7 +117,7 @@ python3 db/upgrade.py --sqlite ./data/iii.db \
   --backup-dir ./data/migration-backups --writers-stopped
 ```
 
-The flag is an operator assertion. The script makes a private pre-migration SQLite backup, applies pending checksummed migrations and verifies integrity, foreign keys and invitation-access columns. On error keep writers stopped and inspect the backup; never restore over a running database. On success restart normally, verify sign-in, invitation review and health. SQLite backups include personal data but not full runtime config/secrets; retain a separate protected full-store backup. Never run this script against iii Cloud PostgreSQL.
+The flag is an operator assertion. The script makes a private pre-migration SQLite backup, applies pending checksummed migrations and verifies integrity, foreign keys and invitation-access columns. On error keep writers stopped and inspect the backup; never restore over a running database. On success restart normally, verify sign-in, signup and health. SQLite backups include personal data but not full runtime config/secrets; retain a separate protected full-store backup. Never run this script against iii Cloud PostgreSQL.
 
 ## Tests
 
@@ -127,7 +125,7 @@ From `workers/ui` run `WEBUI_OFFLINE=1 PYTHONPATH=src uv run --locked --group de
 
 ```bash
 node --import ./workers/tasks/node_modules/tsx/dist/loader.mjs --test \
-  tests/auth/auth.test.ts tests/auth/invitations.test.ts tests/auth/monitor.test.ts \
+  tests/auth/auth.test.ts tests/auth/monitor.test.ts \
   tests/domain/domain.test.ts tests/domain/lifecycle.test.ts tests/domain/stream-cookie.test.ts
 bash tests/domain/postgres-gate.sh
 ```

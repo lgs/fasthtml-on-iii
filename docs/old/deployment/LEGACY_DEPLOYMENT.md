@@ -265,7 +265,7 @@ For dated Railway pilot evidence and historical command details, see the
 The unified `/request-invitation` form stores sandbox and/or private repository
 selections. `/admin/invitations` displays both. Migration 005 adds the flags;
 existing requests become sandbox-only. Sandbox codes do not grant GitHub access;
-grant repository access separately. See [invitation review](../../INVITATION_REQUESTS.md).
+grant repository access separately. See [invitation review](../INVITATION_REQUESTS.md).
 
 ### Local existing database
 

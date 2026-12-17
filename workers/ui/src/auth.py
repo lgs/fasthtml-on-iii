@@ -24,7 +24,7 @@ async def login_required(req, sess):
     for key in list(sess):
         if key not in {"session_id", "csrf", "oauth_github_state"}:
             sess.pop(key, None)
-    public_home = req.url.path in {"/", "/about"} and req.method in {"GET", "HEAD"}
+    public_home = req.url.path in {"/", "/about", "/login", "/signup"} and req.method in {"GET", "HEAD"}
     session_id = sess.get("session_id")
     if not isinstance(session_id, str) or not session_id:
         return None if public_home else login_redirect(req)

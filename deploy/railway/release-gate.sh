@@ -19,7 +19,6 @@ path = Path(sys.argv[1])/'runtime.env'
 fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
 with os.fdopen(fd,'w') as f:
  for k,v in {'PORT':'3111','TASKFLOW_SESSION_SECRET':secrets.token_urlsafe(48),
-             'TASKFLOW_INVITE_SECRET':secrets.token_urlsafe(48),
              'TASKFLOW_ADMIN_EMAIL':'stage-owner@example.test',
              'TASKFLOW_ADMIN_PASSWORD':secrets.token_urlsafe(24)}.items():f.write(k+'='+v+'\n')
 PY

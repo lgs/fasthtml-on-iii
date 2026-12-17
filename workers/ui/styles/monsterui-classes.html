@@ -4,7 +4,7 @@
 <a href="/" class="brand">TaskFlow</a>    <div class="nav-links">
 <a href="/about">About</a>    </div>
     <div class="nav-links account">
-<a href="/login">Sign in</a>    </div>
+<a href="/login">Sign in</a><a href="/signup">Create account</a>    </div>
   </nav>
 </header>
 <main tabindex="-1" id="main-content" class="container">  <div role="alert" tabindex="-1" aria-atomic="true" id="error-region"></div>
@@ -15,10 +15,10 @@
 <span class="landing-dot"></span>FastHTML × iii · REFERENCE APPLICATION        </p>
         <h1>
 FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
-        <p class="landing-lead">Prove zero-gate REST-less capability composition using a live Task Manager built on the iii execution engine. Inspect the TypeScript domain logic and transactional SQLite outbox fabric—no framework fluff.</p>
+        <p class="landing-lead">Try a live task manager built with FastHTML, HTMX and the iii execution engine. Explore how Python presentation, TypeScript domain workers and a transactional outbox work together without a custom internal REST gateway.</p>
         <div class="landing-actions">
-<a href="/request-invitation" class="landing-button">Request Sandbox Access</a><a href="/request-invitation" class="landing-button landing-button-secondary">Request Source Code</a>        </div>
-        <p class="landing-caption">⚡ Private pilot review. Fully operational system.</p>
+<a href="/signup" class="landing-button">Create account</a><a href="/login" class="landing-button landing-button-secondary">Sign in</a><a href="https://github.com/lgs/fasthtml-on-iii" class="landing-button landing-button-secondary">View source on GitHub ↗</a>        </div>
+        <p class="landing-caption">Open registration · your own workspace</p>
 <a href="#architecture" class="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">View System Architecture Blueprint ↓</a>      </div>
       <div aria-label="Task creation request path" class="landing-terminal">
         <div class="terminal-bar">
@@ -33,7 +33,7 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
 <span class="request-tag">ui</span>FastHTML · session + CSRF checks          </div>
           <p class="request-arrow">↓ iii invocation</p>
           <div class="request-step">
-<span class="request-tag">tasks</span>Task + command + outbox → SQLite          </div>
+<span class="request-tag">tasks</span>Task + command + outbox → PostgreSQL          </div>
           <p class="request-async">↳ Queue → audit worker</p>
         </div>
         <div class="terminal-bottom">
@@ -42,13 +42,13 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
     </section>
     <div aria-label="Architecture at a glance" class="landing-proof">
       <div>
-<span>10</span>        <p>production workers</p>
+<span>10</span>        <p>illustrated capabilities</p>
       </div>
       <div>
 <span>2</span>        <p>application languages</p>
       </div>
       <div>
-<span>5 + 5</span>        <p>custom + registry workers</p>
+<span>5 + 5</span>        <p>app + core registry workers</p>
       </div>
       <div>
 <span>0</span>        <p>custom internal REST gateways</p>
@@ -70,13 +70,13 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
             <p class="worker-group-label">APPLICATION WORKERS</p>
 <details class="worker-node"><summary><span class="worker-name">ui</span><span class="worker-language">Python / FastHTML</span></summary>              <p>Renders pages and HTMX fragments; verifies browser sessions and CSRF before invoking domain functions.</p>
 <pre><code>await call("tasks::list", {"session_id": session_id, ...})</code></pre></details><details class="worker-node"><summary><span class="worker-name">tasks</span><span class="worker-language">TypeScript</span></summary>              <p>Owns task commands, idempotency and transactional outbox writes. Identity comes from a verified session.</p>
-<pre><code>tasks::create</code></pre></details><details class="worker-node"><summary><span class="worker-name">auth</span><span class="worker-language">TypeScript</span></summary>              <p>Verifies passwords and authoritative sessions; owns rate limiting and invitation-based signup.</p>
+<pre><code>tasks::create</code></pre></details><details class="worker-node"><summary><span class="worker-name">auth</span><span class="worker-language">TypeScript</span></summary>              <p>Verifies passwords and authoritative sessions; owns rate limiting and open account registration.</p>
 <pre><code>auth::login → auth::verify → auth::logout</code></pre></details><details class="worker-node"><summary><span class="worker-name">audit</span><span class="worker-language">TypeScript</span></summary>              <p>Consumes durable audit events with queue retry and dead-letter handling.</p>
 <pre><code>Outbox → queue → audit → database</code></pre></details><details class="worker-node"><summary><span class="worker-name">stream-edge</span><span class="worker-language">TypeScript</span></summary>              <p>Authenticates SSE requests and replays committed tenant events. Dashboard live updates are not yet connected.</p>
 <pre><code>GET /events-sse</code></pre></details>          </div>
           <div>
             <p class="worker-group-label">REGISTRY WORKERS</p>
-<details class="worker-node"><summary><span class="worker-name">database</span><span class="worker-language">SQLite</span></summary>              <p>Provides named SQLite storage. Task, command and outbox records commit together.</p>
+<details class="worker-node"><summary><span class="worker-name">database</span><span class="worker-language">PostgreSQL / SQLite</span></summary>              <p>Provides managed PostgreSQL in iii Cloud and SQLite locally. Task, command and outbox records commit together.</p>
 <pre><code>database::beginTransaction → commitTransaction</code></pre></details><details class="worker-node"><summary><span class="worker-name">state</span><span class="worker-language">Session state</span></summary>              <p>Stores authoritative session records and rate counters; session expiry is enforced on reads.</p>
 <pre><code>state::get · state::set · state::delete</code></pre></details><details class="worker-node"><summary><span class="worker-name">queue</span><span class="worker-language">Durable delivery</span></summary>              <p>Delivers background work with retries and dead-letter recovery.</p>
 <pre><code>Durable delivery → retry → dead letter → redrive</code></pre></details><details class="worker-node"><summary><span class="worker-name">cron</span><span class="worker-language">Scheduling</span></summary>              <p>Schedules recovery sweeps for incomplete domain and outbox work.</p>
@@ -84,7 +84,7 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
 <pre><code>ui::http_entry</code></pre></details>          </div>
         </div>
       </div>
-      <p class="landing-caption">These are capability boundaries. Production currently runs one container, one engine and one SQLite volume.</p>
+      <p class="landing-caption">These are capability boundaries. The cloud deployment uses managed PostgreSQL, state and queue resources; local development uses SQLite.</p>
     </section>
     <section class="landing-section">
       <p class="landing-eyebrow">02 / THE ENGINEERING PAYOFF</p>
@@ -96,7 +96,7 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
         </div>
         <div class="landing-pillar">
 <span class="pillar-number">02</span>          <h3>Commit changes. Retry audit delivery.</h3>
-          <p>Task mutations, command records and outbox events commit in one SQLite transaction. Queued audit delivery runs separately, with retries and recovery sweeps—so a failed delivery can be retried without repeating the task mutation.</p>
+          <p>Task mutations, command records and outbox events commit in one database transaction. Queued audit delivery runs separately, with retries and recovery sweeps—so a failed delivery can be retried without repeating the task mutation.</p>
         </div>
         <div class="landing-pillar">
 <span class="pillar-number">03</span>          <h3>Choose languages by responsibility.</h3>
@@ -141,13 +141,13 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
               <th scope="row">Storage</th>
               <td>Application choice</td>
               <td>Shared or per-service</td>
-              <td>Tenant-scoped, shared SQLite</td>
+              <td>Tenant-scoped PostgreSQL (SQLite locally)</td>
             </tr>
             <tr>
               <th scope="row">Failure boundary</th>
               <td>Application process</td>
               <td>Service / infrastructure</td>
-              <td>Shared container, engine and volume</td>
+              <td>Managed worker groups; shared resources</td>
             </tr>
           </tbody>
         </table>
@@ -157,15 +157,15 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
       <div>
         <p class="landing-eyebrow">04 / EXPLORE IT YOURSELF</p>
         <h2>Inspect the architecture. Try the sandbox. Run it locally.</h2>
-        <p>Follow a request through the ten-worker runtime, then fork the repository and use the locked worker composition to explore the stack locally.</p>
+        <p>Follow a request through the ten-worker runtime, then explore the repository and use the locked worker composition to explore the stack locally.</p>
         <div class="landing-resource-links">
 <a href="https://github.com/lgs/fasthtml-on-iii/blob/main/docs/ARCHITECTURE.md">Architecture blueprint ↗</a><a href="https://github.com/lgs/fasthtml-on-iii/blob/main/README.md">Local setup ↗</a>        </div>
       </div>
       <div class="landing-access">
         <h3>Test the live sandbox</h3>
-        <p>Submit an invitation request for admin approval to try the OVHcloud VPS sandbox. Already invited? Create your account, then sign in to create, complete and delete tasks.</p>
+        <p>Create an account with email and password, or use GitHub when configured. Start managing tasks in your own workspace.</p>
         <div class="landing-actions">
-<a href="/login" class="landing-button">Sign in to TaskFlow</a><a href="/signup" class="landing-button landing-button-secondary">Use an invitation</a>        </div>
+<a href="/signup" class="landing-button">Create account</a><a href="/login" class="landing-button landing-button-secondary">Sign in</a><a href="https://github.com/lgs/fasthtml-on-iii" class="landing-button landing-button-secondary">View source on GitHub ↗</a>        </div>
         <p class="landing-caption">scrypt password hashing · rate-limited login · CSRF-protected mutations</p>
       </div>
     </section>
@@ -174,7 +174,7 @@ FastHTML at the Edge.<span>Decomposed Workers at the Core.</span>        </h1>
       <ul>
         <li>Pinned iii 0.26.0 CLI and SDKs, with exact registry artifacts in worker-compose.lock.</li>
         <li>First-party password authentication with scrypt; authoritative sessions support revocation.</li>
-        <li>Single-replica SQLite deployment. Horizontal scaling, failover and load behaviour remain unvalidated.</li>
+        <li>Single-replica iii Cloud application backed by PostgreSQL. Horizontal scaling, failover and load behaviour remain unvalidated.</li>
         <li>Committed-event SSE replay exists; the dashboard does not yet consume it.</li>
       </ul>
 <a href="https://github.com/lgs/fasthtml-on-iii/blob/main/docs/deployment/DEPLOYMENT.md">Read the operational documentation ↗</a>    </section>

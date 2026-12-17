@@ -8,7 +8,6 @@ Current guides for TaskFlow on iii Cloud and local development. Use the runbook 
 | Understand the December 17 cloud migration and failed-deployment fixes | [iii Cloud migration log](deployment/III_CLOUD_MIGRATION_2026-12-17.md) |
 | Understand workers, data flow and system limits | [Architecture](ARCHITECTURE.md) |
 | Configure password login or GitHub OAuth | [Authentication](OAUTH-PROCESS.md) |
-| Review access requests and issue invitations | [Invitation workflow](INVITATION_REQUESTS.md) |
 | Plan remaining operations/product work | [Next steps](TODO-NEXT.md) |
 | Change the landing page | [Landing optimization workflow](workflows/landing-page-optimization.md) |
 

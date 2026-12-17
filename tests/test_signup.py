@@ -20,8 +20,10 @@ def test_signup_validates_before_call_and_never_reflects_password(monkeypatch):
         page = c.get('/signup')
         assert page.status_code == 200
         assert 'autocomplete="new-password"' in page.text
+        assert 'name="invitation"' not in page.text
+        assert 'href="/login"' in page.text
         data = {'email': 'new@example.com', 'password': 'unique-private-password',
-                'password_confirm': 'unique-private-password', 'invitation': 'private-invitation-code'}
+                'password_confirm': 'unique-private-password'}
         assert c.post('/signup', data=data).status_code == 403
         mismatch = c.post('/signup', data={**data, 'csrf': csrf(page), 'password_confirm': 'mismatch'})
         assert mismatch.status_code == 422
@@ -31,7 +33,7 @@ def test_signup_validates_before_call_and_never_reflects_password(monkeypatch):
         assert result.status_code == 303
         assert result.headers['location'] == '/login?registered=1'
         assert calls[0][0] == 'auth::signup'
-        assert 'tenant_id' not in calls[0][1]
+        assert set(calls[0][1]) == {'email', 'password', 'client_ip'}
         assert 'Account created' in c.get(result.headers['location']).text
         assert c.get('/tasks', follow_redirects=False).status_code == 303
 
@@ -44,7 +46,7 @@ def test_signup_safe_duplicate_error_and_invalid_login(monkeypatch):
     with TestClient(app, base_url='https://testserver') as c:
         token = csrf(c.get('/signup'))
         result = c.post('/signup', data={'csrf': token, 'email': 'same@example.com',
-                         'password': 'long-private-password', 'password_confirm': 'long-private-password', 'invitation': 'private-invitation-code'})
+                         'password': 'long-private-password', 'password_confirm': 'long-private-password'})
         assert result.status_code == 409
         assert 'Sign in instead' in result.text
         assert 'internal detail' not in result.text

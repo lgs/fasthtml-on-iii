@@ -24,13 +24,13 @@ def test_public_home_and_shared_login():
         assert home.status_code == 200
         assert "FastHTML at the Edge." in home.text
         assert "Decomposed Workers at the Core." in home.text
-        assert "Prove zero-gate REST-less capability composition using a live Task Manager" in home.text
-        assert "transactional SQLite outbox fabric—no framework fluff." in home.text
-        assert 'href="/request-invitation" class="landing-button"' in home.text
-        assert 'href="/request-invitation" class="landing-button landing-button-secondary"' in home.text
-        assert "Request Sandbox Access" in home.text
-        assert "Request Source Code" in home.text
-        assert "⚡ Private pilot review. Fully operational system." in home.text
+        assert "Try a live task manager" in home.text
+        assert 'href="/signup" class="landing-button"' in home.text
+        assert 'href="/login" class="landing-button landing-button-secondary"' in home.text
+        assert 'href="https://github.com/lgs/fasthtml-on-iii" class="landing-button landing-button-secondary"' in home.text
+        assert "Open registration" in home.text
+        assert "/request-invitation" not in home.text
+        assert "Use an invitation" not in home.text
         assert "Star or fork on GitHub" not in home.text
         assert 'href="https://github.com/lgs/fasthtml-on-iii/blob/main/worker-compose.lock"' not in home.text
         assert 'hx-post="/auth/login"' not in home.text
@@ -41,9 +41,9 @@ def test_public_home_and_shared_login():
         assert "View System Architecture Blueprint ↓" in home.text
         assert 'id="architecture"' in home.text
         assert home.text.count('class="worker-node"') == 10
-        assert 'Tenant-scoped, shared SQLite' in home.text
+        assert 'Tenant-scoped PostgreSQL (SQLite locally)' in home.text
         assert 'href="/signup"' in home.text
-        assert 'Single-replica SQLite deployment' in home.text
+        assert 'Single-replica iii Cloud application' in home.text
         login = c.get("/login")
         assert login.status_code == 200
         for field in ('login-email', 'login-password'):
@@ -78,6 +78,8 @@ def test_authenticated_home_and_expired_session(monkeypatch):
         assert 'Recent tasks' in logged_in.text
         assert 'Recent tasks' in c.get('/dashboard').text
         assert 'href="/dashboard" class="landing-button"' in c.get('/').text
+        for path in ("/login", "/signup"):
+            assert c.get(path, follow_redirects=False).headers["location"] == "/dashboard"
         expired = True
         assert 'Build decomposed web apps' in c.get('/').text
         assert c.get('/tasks', follow_redirects=False).status_code == 303
@@ -104,11 +106,11 @@ def test_session_errors_distinguish_expiration_from_outage(monkeypatch):
         sess = {"session_id": "stale-session", "csrf": "old-token"}
         return asyncio.run(login_required(req, sess)), sess
 
-    for path in ("/", "/about"):
+    for path in ("/", "/about", "/login", "/signup"):
         response, sess = check(path)
         assert response is None
         assert sess == {}
-    for path in ("/tasks", "/login", "/dashboard"):
+    for path in ("/tasks", "/dashboard"):
         response, sess = check(path)
         assert response.status_code == 303
         assert response.headers["location"] == "/login"

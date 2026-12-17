@@ -31,7 +31,7 @@ def nav_bar(active: str, signed_in_email: str | None, csrf: str | None = None):
         Div(Span(signed_in_email, cls="nav-user"), Form(
             Input(type="hidden", name="csrf", value=csrf or ""),
             Button("Sign out", type="submit", cls="secondary"), action="/logout", method="post",
-        ), cls="nav-links account") if signed_in_email else Div(link("/login", "Sign in", "login"), cls="nav-links account"),
+        ), cls="nav-links account") if signed_in_email else Div(link("/login", "Sign in", "login"), link("/signup", "Create account", "signup"), cls="nav-links account"),
         aria_label="Main navigation", cls="topbar-inner",
     ), cls="topbar")
 

@@ -1,5 +1,4 @@
 import test from "node:test";
-import { createHmac, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AuthService, AuthError, LIMITS, SCOPES, STATE_KEY, digest, hashPassword,
@@ -7,14 +6,7 @@ import { AuthService, AuthError, LIMITS, SCOPES, STATE_KEY, digest, hashPassword
 import { contracts } from "../../workers/auth/src/contracts.js";
 
 const PASSWORD = "isolated-test-password";
-const INVITE_SECRET = "test-only-invitation-secret-32-characters";
-function invite(email: string, now=1_000_000, expires=now+86400_000): string {
-  const payload = Buffer.from(JSON.stringify({email: email.trim().toLowerCase(), exp: expires, nonce: randomBytes(32).toString("hex")})).toString("base64url");
-  const signed = "v1." + payload;
-  return signed + "." + createHmac("sha256", INVITE_SECRET).update(signed).digest("hex");
-}
-const signup = (email="user@example.com", password=PASSWORD, client_ip="192.0.2.1") =>
-  ({...login(email,password,client_ip), invitation: invite(email)});
+const signup = (email="user@example.com", password=PASSWORD, client_ip="192.0.2.1") => login(email,password,client_ip);
 const access = { get: "auth::state::get", cas: "auth::state::compare-and-set" };
 const fixtureHash = hashPassword(PASSWORD);
 class FakeBus {
@@ -22,8 +14,7 @@ class FakeBus {
   oauthIdentities = new Map<string, { user_id: string; email: string }>();
   users = new Map<string, Record<string, unknown>>();
   tenants = new Set<string>();
-  usedInvitations = new Set<string>();
-  transactions = new Map<string, { users: Map<string, Record<string, unknown>>; tenants: Set<string>; usedInvitations: Set<string> }>();
+  transactions = new Map<string, { users: Map<string, Record<string, unknown>>; tenants: Set<string> }>();
   calls: { id: string; payload: Record<string, unknown> }[] = [];
   conflicts = 0;
   fail = "";
@@ -45,23 +36,18 @@ class FakeBus {
     }
     if (id === "database::beginTransaction") {
       const id = String(this.transactions.size + 1);
-      this.transactions.set(id, { users: new Map(this.users), tenants: new Set(this.tenants), usedInvitations: new Set(this.usedInvitations) });
+      this.transactions.set(id, { users: new Map(this.users), tenants: new Set(this.tenants) });
       return { transaction: { id } };
     }
     if (id === "database::commitTransaction" || id === "database::rollbackTransaction") {
       const key = String(payload.transaction_id), transaction = this.transactions.get(key)!;
-      if (id === "database::commitTransaction") { this.users = transaction.users; this.tenants = transaction.tenants; this.usedInvitations = transaction.usedInvitations; }
+      if (id === "database::commitTransaction") { this.users = transaction.users; this.tenants = transaction.tenants; }
       this.transactions.delete(key);
       return {};
     }
     if (id === "database::transactionExecute") {
       const transaction = this.transactions.get(String(payload.transaction_id))!;
       const params = payload.params as string[];
-      if (String(payload.sql).startsWith("INSERT INTO used_invitations")) {
-        if (transaction.usedInvitations.has(params[0])) return {returned_rows: []};
-        transaction.usedInvitations.add(params[0]);
-        return {returned_rows: [{nonce: params[0]}]};
-      }
       if (String(payload.sql).startsWith("INSERT INTO tenants")) {
         transaction.tenants.add(params[0]);
         return { returned_rows: [] };
@@ -91,7 +77,7 @@ class FakeBus {
     }
     throw new Error(`Unexpected function ${id}`);
   };
-  service(demo = false, signup = false): AuthService { return new AuthService(this.call, access, demo, () => this.now, signup, INVITE_SECRET); }
+  service(demo = false): AuthService { return new AuthService(this.call, access, demo, () => this.now); }
   async user(email = "user@example.com", id = "user-1"): Promise<void> {
     this.users.set(email, { id, email, tenant_id: "tenant-1", password_hash: await fixtureHash });
   }
@@ -299,9 +285,7 @@ test("schemas publish every operation and actual installed SDK envelopes are not
 
 test("signup is explicit, private per account, hashed, and cannot overwrite credentials", async () => {
   const bus = new FakeBus();
-  await rejects(bus.service().signup(signup()), "SIGNUP_DISABLED");
-  assert.equal(bus.calls.length, 0);
-  const auth = bus.service(false, true);
+  const auth = bus.service();
   await rejects(auth.login(login()), "INVALID_CREDENTIALS");
   assert.equal(bus.users.size, 0);
   assert.deepEqual(await auth.signup(signup(" First@Example.COM ")), { ok: true });
@@ -322,7 +306,7 @@ test("signup is explicit, private per account, hashed, and cannot overwrite cred
 });
 
 test("signup rejects forged scope and weak inputs, rolls back failure, and shares attempt limits", async () => {
-  const bus = new FakeBus(); const auth = bus.service(false, true);
+  const bus = new FakeBus(); const auth = bus.service();
   for (const data of [null, {}, login("invalid"), login(undefined, "too-short"), {...login(), tenant_id: "forged"}])
     await rejects(auth.signup(data), "INVALID_SIGNUP");
   assert.equal(bus.calls.length, 0);
@@ -338,17 +322,14 @@ test("signup rejects forged scope and weak inputs, rolls back failure, and share
   assert.equal(bus.users.size, 0);
 });
 
-test("invitations are email-bound, expire, reject tampering, and redeem once atomically", async () => {
-  const bus = new FakeBus(); const auth = bus.service(false, true);
-  for (const token of ["", "v1.bad."+"0".repeat(64), invite("other@example.com"), invite("user@example.com", bus.now, bus.now), invite("user@example.com", bus.now, bus.now+8*86400_000)])
-    await rejects(auth.signup({...signup(), invitation: token}), "INVITE_INVALID");
-  assert.equal(bus.users.size, 0);
-  const input = signup();
-  await auth.signup(input);
-  await rejects(auth.signup(input), "INVITE_INVALID");
+test("open signup rejects retired invitation fields and duplicate accounts", async () => {
+  const bus = new FakeBus(); const auth = bus.service();
+  await rejects(auth.signup({...signup(), invitation: "old-code"}), "INVALID_SIGNUP");
+  assert.equal(bus.calls.length, 0);
+  await auth.signup(signup());
+  await rejects(auth.signup(signup()), "ACCOUNT_EXISTS");
   assert.equal(bus.users.size, 1);
   assert.equal(bus.tenants.size, 1);
-  assert.equal(bus.usedInvitations.size, 1);
 });
 
 test("unknown/proxy peers cannot exhaust a shared bucket across unrelated accounts", async () => {

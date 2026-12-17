@@ -36,9 +36,6 @@ function current(): AuthService {
 }
 const metadata = { trace_hidden: true };
 const refs = [
-  iii.registerFunction("auth::request-invitation", data => track(() => current().requestInvitation(data)), { description: "Submit a rate-limited invitation request", metadata }),
-  iii.registerFunction("auth::list-invitations", data => track(() => current().listInvitations(data)), { description: "List invitation requests for the configured admin session only", metadata }),
-  iii.registerFunction("auth::review-invitation", data => track(() => current().reviewInvitation(data)), { description: "Approve or reject a pending request, or generate a replacement for an approved request without an account, as the configured admin; returns a private 24-hour invitation", metadata }),
   iii.registerFunction("auth::signup", data => track(() => current().signup(data)), { ...contracts.signup, metadata }),
   iii.registerFunction("auth::oauth-begin-signup", data => track(() => current().oauthBeginSignup(data)), { ...contracts.oauthBeginSignup, metadata }),
   iii.registerFunction("auth::oauth-signup", data => track(() => current().oauthSignup(data)), { ...contracts.oauthSignup, metadata }),
@@ -82,8 +79,7 @@ async function bootstrap(): Promise<void> {
     (item: unknown) => object(item) && item.function_id === id && object(item.request_schema))))
     throw new AuthError("AUTH_UNAVAILABLE");
   access = { get, cas };
-  const candidate = new AuthService(call, access, process.env.TASKFLOW_DEMO_MODE === "1", Date.now,
-    process.env.TASKFLOW_SIGNUP_ENABLED === "1", process.env.TASKFLOW_INVITE_SECRET ?? "");
+  const candidate = new AuthService(call, access, process.env.TASKFLOW_DEMO_MODE === "1", Date.now);
   if (dialect === "postgres") {
     console.info("[auth] bootstrap: initializing managed PostgreSQL schema");
     await initializePostgres(invoke);

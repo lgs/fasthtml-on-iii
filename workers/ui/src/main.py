@@ -31,9 +31,7 @@ MAX_RESPONSE = 2 * 1024 * 1024
 REQUEST_SECONDS = 15
 _HTTP_BINDINGS = [
     ("/", "GET"), ("/about", "GET"), ("/dashboard", "GET"), ("/account", "GET"), ("/account/github/link", "POST"), ("/login", "GET"), ("/login", "POST"), ("/login/github", "GET"), ("/redirect/github", "GET"),
-    ("/signup", "GET"), ("/signup", "POST"), ("/signup/github", "POST"),
-    ("/request-invitation", "GET"), ("/request-invitation", "POST"),
-    ("/admin/invitations", "GET"), ("/admin/invitations", "POST"),
+    ("/signup", "GET"), ("/signup", "POST"), ("/signup/github", "GET"),
     ("/logout", "POST"), ("/tasks", "GET"), ("/tasks", "POST"),
     ("/tasks/fragment", "GET"), ("/tasks/update", "POST"),
     ("/tasks/toggle", "POST"), ("/tasks/delete", "POST"),

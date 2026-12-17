@@ -32,7 +32,7 @@ manifest['containers']['auth'].pop('env_file', None)  # Production injects its o
 auth_env = manifest['containers']['auth'].setdefault('environment', {})
 for key in ('TASKFLOW_ADMIN_EMAIL', 'TASKFLOW_ADMIN_PASSWORD', 'TASKFLOW_POSTGRES_URL', 'TASKFLOW_INVITE_SECRET'):
     auth_env.pop(key, None)  # Railway injects its own settings; no cloud release config.
-auth_env.update(TASKFLOW_DEMO_MODE='0', TASKFLOW_SIGNUP_ENABLED='1')
+auth_env.update(TASKFLOW_DEMO_MODE='0')
 for name in ('auth', 'tasks', 'audit'):
     manifest['containers'][name].setdefault('environment', {})['DOMAIN_DB_DIALECT'] = 'sqlite'
 manifest['containers']['http']['config_override'] = {'host': '0.0.0.0', 'port': 3111}

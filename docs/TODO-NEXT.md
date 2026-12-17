@@ -12,5 +12,5 @@ Only open work; verified implementation and dated rollout evidence are in [archi
 ## Product
 
 - Connect dashboard activity to the authenticated `/events-sse` endpoint. The edge works for signed-in browsers; dashboard live activity is not wired yet.
-- If needed, enable and separately verify invitation onboarding and GitHub OAuth on iii Cloud; no automatic GitHub repo grant or email delivery. Existing password login and local identity linking are implemented.
+- Configure GitHub OAuth on iii Cloud and verify public email signup, new and returning GitHub sign-in, and existing account linking. Evaluate email verification, account recovery and perimeter abuse controls for open registration.
 - Extend OAuth providers/token storage only with actual product requirements. State-backed auth and owner-specific probes require explicit design before horizontal scaling.

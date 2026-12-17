@@ -36,7 +36,7 @@ app = FastHTML(
     session_cookie="taskflow_session", max_age=86400, same_site="lax",
     **session_settings(),
     before=[
-        Beforeware(login_required, skip=[r"/static/.*", r"/login", r"/login/github", r"/redirect/github", r"/signup", r"/signup/github", r"/request-invitation"]),
+        Beforeware(login_required, skip=[r"/static/.*", r"/login", r"/login/github", r"/redirect/github", r"/signup", r"/signup/github"]),
         Beforeware(verify_csrf, skip=[r"/static/.*"]),
     ],
     exception_handlers={

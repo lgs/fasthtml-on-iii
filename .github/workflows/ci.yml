@@ -38,7 +38,7 @@ jobs:
       - run: npm ci --prefix workers/auth
       - run: npm ci --prefix workers/tasks
       - run: npm ci --prefix workers/audit
-      - run: node --import ./workers/tasks/node_modules/tsx/dist/loader.mjs --test tests/auth/auth.test.ts tests/auth/invitations.test.ts tests/auth/monitor.test.ts tests/domain/domain.test.ts tests/domain/lifecycle.test.ts tests/domain/stream-cookie.test.ts
+      - run: node --import ./workers/tasks/node_modules/tsx/dist/loader.mjs --test tests/auth/auth.test.ts tests/auth/monitor.test.ts tests/domain/domain.test.ts tests/domain/lifecycle.test.ts tests/domain/stream-cookie.test.ts
       - name: Run disposable PostgreSQL release and domain gate
         run: bash tests/domain/postgres-gate.sh
       - run: python3 -m pip install PyYAML==6.0.3

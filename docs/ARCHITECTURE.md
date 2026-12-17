@@ -55,7 +55,7 @@ SQLite uses offline checksummed migrations and serialized writes. PostgreSQL use
 
 - Auth owns scrypt and cryptographically random session tokens; authoritative state records enforce expiry/revocation. UI signed cookies are Secure/HttpOnly in production and hold session reference, CSRF and transient OAuth state. Every protected or domain request re-verifies; no untrusted tenant/actor from forms or cookie claims.
 - Mutating UI requests require CSRF; logout is POST-only. Public errors are generic. CSP, frame denial, no-store and other security headers are enforced by the UI. Raw SDK/database/private auth accessors, audit ingestion and dispatch must be restricted by runtime access policies. The auth mesh acknowledgement is not an ACL.
-- Demo mode must stay off on publicly reachable deployments; invitation signup requires its own secret and explicit enablement. GitHub OAuth only proves external identity and uses local sessions; [authentication policy](OAUTH-PROCESS.md) covers linking and admin review.
+- Demo mode must stay off on publicly reachable deployments; open signup creates a private workspace without invitation codes. GitHub OAuth only proves external identity and uses local sessions; [authentication policy](OAUTH-PROCESS.md) covers linking and registration.
 - Keep secrets out of traces, logs, source and browser code. Use bounded payloads/channels and observer handles; retain handles, dispose on shutdown, drain in-flight work. Private database function access is a deployment prerequisite, not protection supplied by user-facing handlers.
 
 ## Operational limits and known caveats

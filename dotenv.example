@@ -13,15 +13,10 @@ III_URL=ws://localhost:49134
 WEBUI_LIVE=1
 
 # UI serves via a private Unix socket; the HTTP worker exposes port 3111.
-# User-facing invitation registration requires a separate private signing secret.
-# TASKFLOW_INVITE_SECRET=<at least 32 random characters; private runtime setting>
-# TASKFLOW_SIGNUP_ENABLED=1 enables invitation redemption, never open signup.
-
-# Auth worker only: existing account allowed to review /admin/invitations.
-# No admin privileges are inferred from cookies, request fields or tenant names.
-# Local: put this in .env.taskflow, which is loaded by auth and UI.
-# Production: set it in iii Cloud Config & secrets, not a source-controlled file.
-# TASKFLOW_ADMIN_EMAIL=your-existing-taskflow-account@example.com
+# Public signup is enabled; no invitation secret or signup flag required.
+# TASKFLOW_ADMIN_EMAIL is used only for initial account bootstrap.
+# Local: put application settings in private .env.taskflow.
+# Production: use iii Cloud Config & secrets.
 
 # GitHub OAuth (optional): create an OAuth App, never a GitHub App. GitHub Apps
 # require private keys/installations/webhooks that TaskFlow does not use.

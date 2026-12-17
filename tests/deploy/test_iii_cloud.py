@@ -34,3 +34,12 @@ def test_auth_bootstrap_does_not_require_a_copied_database_url():
     assert "database" in auth["start_after"]
     assert "TASKFLOW_POSTGRES_URL" not in auth["environment"]
     assert "DATABASE_PRIMARY_DIRECT_URL" not in auth["environment"]
+
+
+def test_open_registration_needs_no_invite_settings_and_cloud_declares_oauth():
+    manifest = yaml.safe_load((ROOT / "worker-compose.yaml").read_text())
+    auth = manifest["containers"]["auth"]["environment"]
+    assert "TASKFLOW_SIGNUP_ENABLED" not in auth
+    assert "TASKFLOW_INVITE_SECRET" not in auth
+    example = (ROOT / ".env.taskflow.example").read_text().splitlines()
+    assert {"TASKFLOW_PUBLIC_BASE_URL=", "GITHUB_CLIENT_ID=", "GITHUB_CLIENT_SECRET="} <= set(example)

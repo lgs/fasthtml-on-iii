@@ -24,8 +24,12 @@ def test_email_link_and_github_login(monkeypatch):
     import routes.index as index
     from app import app
 
-    state = {'linked': False, 'sessions': set(), 'signup': False}
+    state = {'linked': False, 'sessions': set(), 'signup': False, 'email_created': False}
     async def call(name, payload):
+        if name == 'auth::signup':
+            assert set(payload) == {'email', 'password', 'client_ip'}
+            assert payload['email'] == 'test@example.com' and payload['password'] == 'password1234'
+            state['email_created'] = True; return {'ok': True}
         if name == 'auth::login':
             assert payload['email'] == 'test@example.com' and payload['password'] == 'password1234'
             state['sessions'].add('session'); return {'session_id': 'session'}
@@ -35,8 +39,8 @@ def test_email_link_and_github_login(monkeypatch):
             state['sessions'].discard(payload['session_id']); return {'ok': True}
         if name == 'auth::oauth-link-status': return {'linked': state['linked']}
         if name == 'auth::oauth-link': state['linked'] = True; return {'ok': True}
-        if name == 'auth::oauth-login':
-            assert state['linked']; state['sessions'].add('session'); return {'session_id': 'session'}
+        if name == 'auth::oauth-signup':
+            assert state['signup']; state['sessions'].add('session'); return {'session_id': 'session'}
         if name == 'auth::oauth-begin-signup': state['signup'] = True; return {'ok': True}
         if name == 'tasks::list': return {'tasks': [], 'counts': {'total': 0, 'open': 0, 'done': 0}}
         raise AssertionError(name)
@@ -72,7 +76,22 @@ def test_email_link_and_github_login(monkeypatch):
                     route.fulfill(response=response)
             for path in ('/account/github/link', '/login/github', '/signup/github'):
                 page.route('**' + path, authorize)
-            page.goto(base + '/login')
+            for width in (320, 390, 1280):
+                page.set_viewport_size({'width': width, 'height': 850})
+                page.goto(base + '/')
+                expect(page.locator('main').get_by_role('link', name='Create account', exact=True).first).to_be_visible()
+                assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                page.locator('main').get_by_role('link', name='Create account', exact=True).first.click()
+                expect(page).to_have_url(base + '/signup')
+                assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                expect(page.get_by_role('link', name='Continue with GitHub')).to_be_visible()
+                assert page.get_by_label('Invitation code').count() == 0
+            page.get_by_label('Email address').fill('test@example.com')
+            page.get_by_label('Password', exact=True).fill('password1234')
+            page.get_by_label('Confirm password').fill('password1234')
+            page.get_by_role('button', name='Create account', exact=True).click()
+            expect(page).to_have_url(base + '/login?registered=1')
+            assert state['email_created']
             page.get_by_label('Email address').fill('test@example.com')
             page.get_by_label('Password').fill('password1234')
             page.get_by_role('button', name='Log in to TaskFlow').click()
@@ -81,12 +100,12 @@ def test_email_link_and_github_login(monkeypatch):
             page.get_by_role('button', name='Link GitHub').click()
             expect(page.get_by_text('GitHub is linked to this account.')).to_be_visible()
             page.get_by_role('button', name='Sign out').click()
-            page.get_by_role('link', name='GitHub').click()
+            page.get_by_role('link', name='Continue with GitHub').click()
             expect(page).to_have_url(base + '/dashboard')
             page.get_by_role('button', name='Sign out').click()
             page.goto(base + '/signup')
-            page.get_by_label('Invitation code').fill('invitation')
-            page.get_by_role('button', name='Continue with GitHub').click()
+            page.get_by_role('link', name='Continue with GitHub').click()
+            expect(page).to_have_url(base + '/dashboard')
             assert state['signup']
             browser.close()
     finally:

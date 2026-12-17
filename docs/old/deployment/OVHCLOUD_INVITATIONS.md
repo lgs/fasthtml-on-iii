@@ -17,7 +17,7 @@ repository membership must be granted separately. The form does not automate it.
 Before enabling this flow, deploy the latest schema using the
 [upgrade runbook](LEGACY_DEPLOYMENT.md#invitation-access-schema-upgrade). Normal OVHcloud
 releases back up and migrate the persistent volume before starting workers.
-See [invitation requests](../../INVITATION_REQUESTS.md) for privacy and review details.
+See [invitation requests](../INVITATION_REQUESTS.md) for privacy and review details.
 
 The steps below are the fallback for manually issuing a **sandbox signup code**;
 they do not process repository requests or grant GitHub permissions.
