@@ -6,7 +6,7 @@ This is the current runbook; the [December 17 migration and deployment log](III_
 
 ## Version pins
 
-All five app workers use iii SDK **0.26.0** (Python/Node dependency manifests and lockfiles); Python UI uses Python 3.12 and FastHTML 0.14.12. Node 24 is required for the local TypeScript test tooling. The local engine/Compose baseline is iii 0.26.0; use compatible versions together. Registry workers have independent versions, resolved by `worker-compose.lock` (many manifest selectors say `latest`, not an exact pin). iii Cloud manages its engine version independently. Do not infer cloud engine/registry versions from a local CLI or the historical Dockerfile pins.
+All five app workers use iii SDK **0.26.0** (Python/Node dependency manifests and lockfiles); Python UI uses Python 3.12 and FastHTML 0.14.12. Node 24 is required for the local TypeScript test tooling. The local launcher supports iii 0.26.x and 0.27.x; use matching engine and Compose versions. Registry workers have independent versions, resolved by `worker-compose.lock` (many manifest selectors say `latest`, not an exact pin). iii Cloud manages its engine version independently. Do not infer cloud engine/registry versions from a local CLI or the historical Dockerfile pins.
 
 ## iii Cloud
 
@@ -82,7 +82,7 @@ The platform health check alone does not establish application readiness. The pu
 
 ## Local Linux host
 
-Install iii, Node 24 and `uv`. Local UI runs under the declared `sandbox-libkrun` adapter (Linux `/dev/kvm` and `libcap-ng0`); the app serves over a Unix socket to the HTTP worker. Maintain one engine and Compose daemon per namespace. In the ignored, mode-0600 `.env.taskflow`, set a persistent `TASKFLOW_SESSION_SECRET` and `TASKFLOW_ENV=development` for localhost HTTP; retain other local application settings. Set compose-interpolated auth values in the launching environment / `.env` as needed, and keep `.env` private. `DOMAIN_DB_DIALECT` defaults to `sqlite`. Avoid demo mode unless on isolated development with no production data.
+Install iii 0.26.x or 0.27.x, Node 24 and `uv`, plus GNU `patch` for iii 0.27.x. Local UI runs under the declared `sandbox-libkrun` adapter (Linux `/dev/kvm` and `libcap-ng0`); the app serves over a Unix socket to the HTTP worker. Maintain one engine and Compose daemon per namespace. In the ignored, mode-0600 `.env.taskflow`, set a persistent `TASKFLOW_SESSION_SECRET` and `TASKFLOW_ENV=development` for localhost HTTP; retain other local application settings. Set compose-interpolated auth values in the launching environment / `.env` as needed, and keep `.env` private. `DOMAIN_DB_DIALECT` defaults to `sqlite`. Avoid demo mode unless on isolated development with no production data.
 
 For a **new** local database, create the empty schema offline (`mkdir -p data; python3 db/migrate.py --sqlite ./data/iii.db` only if no database exists). The local schema runner does not create an administrator; use an existing local account/database or explicit isolated local demo (`TASKFLOW_DEMO_MODE=1` in `.env.taskflow`, never public). Verify the `database` worker uses the intended file. For an existing DB, follow the upgrade procedure below.
 
@@ -90,14 +90,25 @@ From the repository root, separate terminals:
 
 ```bash
 iii --config config.yaml
-iii compose --namespace default --engine ws://127.0.0.1:49134 --up --frozen --file worker-compose.yaml
+./deploy/start-compose.sh
 ```
 
-Open <http://localhost:3111/login>. If an owning daemon already exists, use its `compose::up`, `compose::status`, or `compose::restart` functions rather than starting another. Worker/observer acceptance (`ready()` / `active`) is required; check actual HTTP behavior as above. Resolve reviewed registry artifacts with `iii compose build` when changing the manifest, inspect lock changes, and use frozen startup. Upgrading a binary does not restart a running engine/daemon; upgrade providers and consumers together.
+The launcher waits for the existing engine and starts Compose with `--frozen`. On iii 0.26.x it uses the tracked manifest and lock as-is. On 0.27.x it regenerates the ignored `.taskflow-local.iii-0.27.yaml` and `.lock` alongside them. The [local overlay](../../deploy/iii-0.27-local.patch) declares explicit UI VM scripts and pins `sandbox-libkrun` to 0.5.2; it does not change Cloud inputs or re-resolve other workers. If the overlay no longer applies after a manifest or lock change, review and refresh it before starting.
+
+Open <http://localhost:3111/login> and check that `/readyz` returns HTTP 200. If an owning daemon already exists, use its `compose::status` or `compose::restart` functions rather than starting another. Upgrading a binary does not restart a running engine/daemon; restart them with matching versions.
+
+When switching from an older Compose filename, stop the owning daemon first (for systemd, `systemctl --user stop fasthtml-on-iii-compose.service`). If you previously added a systemd `ExecStart` override to select a local manifest, remove that drop-in and run `systemctl --user daemon-reload` so the unit uses the launcher again. If startup reports `INVALID_STATE_FILE` because `.iii/compose/default/state.json` records the old path, stop the service again and, after verifying the old daemon and its workers are stopped, archive just the stale state file from the repo root:
+
+```bash
+backup=$(mktemp -d .iii/compose/default-state-backup.XXXXXX) &&
+  mv .iii/compose/default/state.json "$backup/"
+```
+
+Then start the owning service (or run the launcher in its place for a manual setup). Keep the backup private; do not remove the Compose logs, VM directories, or application data.
 
 ### Reboot-safe host startup
 
-The sample user units are in [`deploy/systemd/`](../../deploy/systemd/). Install only after reviewing their working directory, private `EnvironmentFile`, executable and Node PATH for this host. A host that needs to serve before login also needs user lingering. From an independent terminal use `systemctl --user status fasthtml-on-iii-compose.service` and `journalctl --user -u fasthtml-on-iii-compose.service`. Stop the owning service before starting a manual daemon; stopping shared workers interrupts Console/chat. A UI 404 can arise from corrupt Python `.dist-info`: inspect UI startup logs, rebuild the VM environment via its install script and restart through the owning daemon, not a second `uv run` process. See the [archived incident](../old/troubleshooting/TROUBLESHOOTING_UI_ROOT_404.md).
+The sample user units are in [`deploy/systemd/`](../../deploy/systemd/). The Compose unit already calls `deploy/start-compose.sh`; no per-host Compose override is needed. Install only after reviewing the working directory, private `EnvironmentFile`, executable and PATH for iii and Node. Enable both `fasthtml-on-iii.service` and `fasthtml-on-iii-compose.service` with `systemctl --user enable` to start them with the user manager. A host that needs to serve before login also needs user lingering. From an independent terminal use `systemctl --user status fasthtml-on-iii-compose.service` and `journalctl --user -u fasthtml-on-iii-compose.service`. Stop the owning service before starting a manual daemon; stopping shared workers interrupts Console/chat. A UI 404 can arise from corrupt Python `.dist-info`: inspect UI startup logs, rebuild the VM environment via its install script and restart through the owning daemon, not a second `uv run` process. See the [archived incident](../old/troubleshooting/TROUBLESHOOTING_UI_ROOT_404.md).
 
 ### Local existing database
 

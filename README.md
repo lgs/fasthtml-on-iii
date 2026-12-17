@@ -6,11 +6,11 @@ TaskFlow is a FastHTML/HTMX reference application built as an iii worker. The UI
 
 ## Run locally
 
-Install compatible iii tooling (app SDKs pinned to 0.26.0), Node 24 and `uv`. Follow the [local setup](docs/deployment/DEPLOYMENT.md#local-linux-host) to prepare the private `.env.taskflow`, SQLite schema and VM adapter. From root, start the engine and Compose in separate terminals:
+Install iii 0.26.x or 0.27.x, Node 24 and `uv` (the app SDKs remain pinned to 0.26.0). Follow the [local setup](docs/deployment/DEPLOYMENT.md#local-linux-host) for prerequisites and migration from a previous Compose file. From the repo root, start the engine and the local Compose launcher in separate terminals:
 
 ```bash
 iii --config config.yaml
-iii compose --namespace default --engine ws://127.0.0.1:49134 --up --frozen --file worker-compose.yaml
+./deploy/start-compose.sh
 ```
 
 Open <http://localhost:3111/login>. Reuse the owning Compose daemon if one is already running. Local SQLite and managed cloud PostgreSQL are separate databases.

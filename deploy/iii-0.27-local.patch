@@ -1,0 +1,54 @@
+--- a/worker-compose.yaml
++++ b/worker-compose.yaml
+@@ -79,6 +79,10 @@
+     - auth
+     - tasks
+     - http
++    - sandbox-libkrun
++    scripts:
++      build: iii call sandbox::build worker=ui
++      run: iii call sandbox::start worker=ui
+   state:
+     worker: package://api.workers.iii.dev/state
+     version: "latest"
+@@ -183,7 +187,7 @@
+   # added by compose::add
+   sandbox-libkrun:
+     worker: package://api.workers.iii.dev/sandbox-libkrun
+-    version: "0.3.1"
++    version: "0.5.2"
+   # added by compose::add
+   document:
+     worker: package://api.workers.iii.dev/document
+--- a/worker-compose.lock
++++ b/worker-compose.lock
+@@ -747,21 +747,21 @@
+         subscriber_retention_ms: 30000
+   sandbox-libkrun:
+     worker: package://api.workers.iii.dev/sandbox-libkrun
+-    requested: 0.3.1
++    requested: 0.5.2
+     resolved:
+       name: sandbox-libkrun
+-      version: 0.3.1
++      version: 0.5.2
+       type: binary
+       artifacts:
+         aarch64-apple-darwin:
+-          sha256: cadcf26358cfc429a2110cbc03a9c4a912fcbb285a4d1958610560ff971ca31e
+-          url: https://api.workers.iii.dev/download/sandbox-libkrun/0.3.1/aarch64-apple-darwin
++          sha256: fec69c093be2eaa1c90e5459acb0574690917b252e46749768a4333778eade58
++          url: https://api.workers.iii.dev/download/sandbox-libkrun/0.5.2/aarch64-apple-darwin
+         aarch64-unknown-linux-gnu:
+-          sha256: b2701e07185feba7df6b4e9afa2d690c50ad05f1bb5388d5eb1fcf6cea234f5b
+-          url: https://api.workers.iii.dev/download/sandbox-libkrun/0.3.1/aarch64-unknown-linux-gnu
++          sha256: f723cf955a502d4049da3e8fbca4893d3a320f5e4141999bb70d594840e25c30
++          url: https://api.workers.iii.dev/download/sandbox-libkrun/0.5.2/aarch64-unknown-linux-gnu
+         x86_64-unknown-linux-gnu:
+-          sha256: f22725607d7ea84d3b01e5fc9527000b385a4e1f9d9dc4298e05bed5e6534b0f
+-          url: https://api.workers.iii.dev/download/sandbox-libkrun/0.3.1/x86_64-unknown-linux-gnu
++          sha256: 48180033c48b310e682e71dfbb8a79ba82aca72686eb7ff18cc0fe1ee68dcd43
++          url: https://api.workers.iii.dev/download/sandbox-libkrun/0.5.2/x86_64-unknown-linux-gnu
+       default_config:
+         auto_install: true
+         default_cpus: 1

@@ -17,7 +17,7 @@ TaskFlow is a FastHTML application running as an iii worker. Runtime configurati
 ## Build, Test, and Development Commands
 
 - `iii --config config.yaml` starts the local engine.
-- `iii compose --namespace default --engine ws://127.0.0.1:49134 --up --frozen --file worker-compose.yaml` starts project workers; avoid starting a second Compose daemon for the same namespace.
+- `./deploy/start-compose.sh` starts project workers in frozen mode with the local manifest for the installed iii version; avoid starting a second Compose daemon for the same namespace.
 - `cd workers/ui && WEBUI_OFFLINE=1 PYTHONPATH=src uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests -q` runs the default Python suite. The config excludes tests marked `engine` or `browser` unless explicitly selected.
 - `bash tests/domain/postgres-gate.sh` runs the disposable PostgreSQL schema/domain gate. See the [deployment guide](docs/deployment/DEPLOYMENT.md#tests) for Node and live test commands.
 
