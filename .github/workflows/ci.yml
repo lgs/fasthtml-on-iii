@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   python-unit:
-    name: FastHTML unit tests
+    name: Python UI, migration, restore and deployment tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,7 +28,7 @@ jobs:
         run: uv run --locked --group dev python -m pytest -c ../../tests/pytest.ini ../../tests -q
 
   domain-unit:
-    name: Auth, domain, lifecycle, migrations and restore
+    name: Auth, domain, lifecycle and PostgreSQL tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -41,9 +41,6 @@ jobs:
       - run: node --import ./workers/tasks/node_modules/tsx/dist/loader.mjs --test tests/auth/auth.test.ts tests/auth/monitor.test.ts tests/domain/domain.test.ts tests/domain/lifecycle.test.ts tests/domain/stream-cookie.test.ts
       - name: Run disposable PostgreSQL release and domain gate
         run: bash tests/domain/postgres-gate.sh
-      - run: python3 -m pip install PyYAML==6.0.3
-      - run: python3 -m unittest discover -s tests/domain -p 'test_*.py' -v
-      - run: python3 -m unittest discover -s tests/deploy -p 'test_*.py' -v
       - run: bash -n deploy/ovhcloud/*.sh
 
   typescript:
