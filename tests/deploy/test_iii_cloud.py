@@ -53,3 +53,8 @@ def test_typesafe_key_is_bound_only_to_its_provider():
     assert readers == {"judge-typesafe"}
     assert containers["judge-typesafe"]["environment"]["TYPESAFE_API_KEY"] == "${TYPESAFE_API_KEY}"
     assert not containers["judge-typesafe"].get("env_file")
+
+
+def test_cloud_healthcheck_uses_public_liveness_endpoint():
+    manifest = yaml.safe_load((ROOT / "worker-compose.yaml").read_text())
+    assert manifest["cloud"]["healthcheck"]["path"] == "/healthz"

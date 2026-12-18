@@ -188,3 +188,6 @@ containers:
   document:
     worker: package://api.workers.iii.dev/document
     version: "0.2.3"
+cloud:
+  healthcheck:
+    path: /healthz
