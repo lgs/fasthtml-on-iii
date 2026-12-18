@@ -14,6 +14,7 @@ def test_ui_session_secret_has_a_value_free_cloud_declaration():
     assignments = [line.strip() for line in example.splitlines()
                    if line.strip() and not line.lstrip().startswith("#")]
     assert "TASKFLOW_SESSION_SECRET=" in assignments
+    assert not any(line.startswith("TYPESAFE_API_KEY=") for line in assignments)
     assert all(line.endswith("=") and line.count("=") == 1 for line in assignments)
 
 
