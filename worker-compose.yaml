@@ -147,6 +147,8 @@ containers:
   judge-typesafe:
     worker: package://api.workers.iii.dev/judge-typesafe
     version: "latest"
+    environment:
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY}
   judge:
     worker: package://api.workers.iii.dev/judge
     version: "latest"
