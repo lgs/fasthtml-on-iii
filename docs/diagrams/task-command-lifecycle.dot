@@ -1,0 +1,38 @@
+digraph G {
+ graph [rankdir=TB, bgcolor="#0b1220", pad="0.35", nodesep="0.38", ranksep="0.42", fontname="DejaVu Sans", label="TASKFLOW ON iii  |  TASK COMMAND LIFECYCLE", labelloc=t, fontsize=22, fontcolor="#edf4ff", splines=spline, newrank=true];
+ node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#526785", fontcolor="#edf4ff", fillcolor="#192940", penwidth=1.4, margin="0.22,0.15"];
+ edge [color="#8cabc9", penwidth=1.6, arrowsize=0.75, fontname="DejaVu Sans", fontsize=10, fontcolor="#bcd0ea"];
+ subgraph cluster_sync {
+  labeljust=l; label="SYNCHRONOUS  |  USER REQUEST"; color="#526785"; fontcolor="#8fbbdf"; style="rounded"; margin=18; fontsize=14;
+  browser [label="Browser · HTMX\nPOST task command + CSRF", fillcolor="#24476b"];
+  ui [label="http → iii → ui::http_entry\nFastHTML: session verification + CSRF"];
+  auth [label="auth::verify\nAuthoritative actor and tenant", fillcolor="#273c4f"];
+  task [label="tasks::create / update / delete_\nVerify session again; validate command"];
+  tx [label="database::... · primary\nONE ATOMIC WRITE TRANSACTION", fillcolor="#315b79", penwidth=2.2];
+  checks [label="Acquire writer lock\nMatching key + fingerprint → replay\nNew command → tenant checks; version on update/delete"];
+  writes [label="New command only\nTask mutation + task_commands\n+ task_outbox + task_outbox_delivery"];
+  commit [label="Commit\nResult + event cursor"];
+  response [label="UI refreshes list → HTMX fragment\nOrdinary request → 303 redirect", fillcolor="#24476b"];
+  browser -> ui -> task -> tx -> checks -> writes -> commit -> response;
+  ui -> auth [label="verify", constraint=false];
+  task -> auth [label="re-verify", constraint=false];
+  {rank=same;task;auth}
+  checks -> commit [label="matching replay", style=dashed, color="#85c8ba"];
+ }
+ subgraph cluster_async {
+  labeljust=l; label="ASYNCHRONOUS  |  AUDIT DELIVERY"; color="#526785"; fontcolor="#8fbbdf"; style="rounded"; margin=18; fontsize=14;
+  obs [label="Delivery-row insert observer + cron (15 s)\nRecovery independent of response"];
+  dispatch [label="tasks::dispatch-outbox\nClaim unacknowledged IDs with lease"];
+  queue [label="iii::durable::publish\nQueue topic: task-audit-v1\nRabbitMQ in cloud", fillcolor="#273c4f"];
+  audit [label="audit::record\nReceives event_id only"];
+  auditdb [label="database · primary\nRead committed event\nInsert audit_log idempotently\nAcknowledge matching stored content", fillcolor="#315b79", penwidth=2.2];
+  retry [label="No audit acknowledgement?\nLease expiry → recovery retries", fillcolor="#273c4f"];
+  obs -> dispatch -> queue -> audit -> auditdb;
+  dispatch -> retry [style=dashed, color="#85c8ba"];
+  retry -> dispatch [style=dashed, color="#85c8ba", label="retry", constraint=false];
+ }
+ {rank=same;browser;obs}
+ commit:e -> obs:w [label="new delivery record", style=dashed, color="#85c8ba", constraint=false];
+ note [shape=plaintext, fontcolor="#bcd0ea", label="All internal function calls use the iii bus. A queue receipt is not an audit acknowledgement.\nOn uncertain commit outcome, retry the same command key; conflicting keys or versions are rejected."];
+ response -> note [style=invis]; auditdb -> note [style=invis];
+}

@@ -1,0 +1,7 @@
+441c1efc1c0876cf0f0c2b49924724cb2ec1c4c3fe012da76a1ec339fd962ecf  ../../workers/ui/static/diagrams/authenticated-sse-replay.png
+735a72680a0fa9c4a495624906912b07547432f1057c7fd6cac2c045f1f56bd7  ../../workers/ui/static/diagrams/deployment-topology.png
+b1d46078c99b3d53f2b7531ce6891ddd491efe8fabade272dcfb5b1610a7471b  ../../workers/ui/static/diagrams/task-command-lifecycle.png
+181799ad5c63e63f4bbb5828acac60bf7c3e17c96f7f9fa9f03735bb895ef58a  ../../workers/ui/static/diagrams/taskflow_architecture_proposal.png
+22845150956cf527c65bea761bf26adcdbb818db9d56ba34a7a4d4b1fd0d51d6  authenticated-sse-replay.dot
+7828442553920ad68aa4d2c8f02e9c47a3a4fcfb1ab734527fbf0598dcde96bf  deployment-topology.dot
+f3923956c23d3992d24063c390d72f3f24e405fbf73f7db549ddfe00e55d545e  task-command-lifecycle.dot
