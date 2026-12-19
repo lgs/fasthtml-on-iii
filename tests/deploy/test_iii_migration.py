@@ -23,6 +23,8 @@ class PrepareMigrationTests(unittest.TestCase):
                 exec(compile(source, 'prepare.py', 'exec'), {})
             manifest = yaml.safe_load((root / 'worker-compose.yaml').read_text())
             lock = yaml.safe_load((root / 'worker-compose.lock').read_text())
+            self.assertNotIn('cloud', manifest)
+            self.assertEqual(yaml.safe_load((ROOT / 'worker-compose.yaml').read_text())['cloud']['healthcheck']['path'], '/healthz')
             workers = manifest['containers']
             self.assertEqual(set(workers), {'cron', 'queue', 'state', 'http', 'database', 'secrets', 'auth', 'tasks', 'audit', 'ui', 'stream-edge'})
             self.assertEqual(set(lock['containers']), {name for name, worker in workers.items() if worker['worker'].startswith('package://')})
