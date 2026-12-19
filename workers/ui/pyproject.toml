@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "FastHTML frontend worker for the iii engine"
 requires-python = ">=3.11"
 dependencies = [
-    "iii-sdk==0.26.0",
-    "iii-helpers==0.26.0",
+    "iii-sdk==0.28.0",
+    "iii-helpers==0.28.0",
     "python-fasthtml==0.14.12",
     "python-multipart==0.0.32",
     "itsdangerous==2.2.0",

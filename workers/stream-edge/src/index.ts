@@ -3,16 +3,16 @@
 // as Server-Sent Events, replayed from the durable tasks::events cursor API.
 // Protocol facts proven by the spike (src/spike.ts, spike-run.log):
 //   - set_status/set_headers control messages are TEXT frames on the response
-//     channel; SSE body bytes must be BINARY frames via writer.stream.write.
+//     channel; SSE body bytes must be BINARY frames via OutputStream.write.
 //   - a streaming handler returns null; the channel owns the response.
-//   - client disconnect surfaces as writer stream 'close' (~6s latency), never
-//     as an immediate write error — 'close' is the terminal signal.
+//   - SDK 0.28 OutputStream writes await backpressure and reject on a closed
+//     stream. Idle disconnects are caught at the next write or keepalive.
 //   - the http worker drains with a 30s idle bound; keepalives stay under it.
 // Connections are bounded (25s) so every reconnect re-verifies the session and
 // the EventSource Last-Event-ID cursor makes delivery at-least-once dedupable.
 // Readiness requires active observers plus a successful HTTP self-probe.
 import { randomUUID } from 'node:crypto';
-import { registerWorker } from 'iii-sdk';
+import { OutputStream, registerWorker } from 'iii-sdk';
 import { sessionToken } from './session-cookie.js';
 
 // Session bearer tokens must not be captured in SDK trace payloads.
@@ -48,15 +48,6 @@ const PROBE_INTERVAL_MS = 30_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const CURSOR_RE = /^(0|[1-9][0-9]{0,15})$/;
 
-interface Writer {
-  stream: {
-    write: (b: Buffer, cb?: (e?: unknown) => void) => boolean;
-    on: (ev: string, cb: (a?: unknown) => void) => void;
-    destroyed?: boolean;
-  };
-  sendMessage: (m: string) => void;
-  close: () => void;
-}
 interface VerifyOk { ok: true; user_id: string; tenant_id: string; email: string }
 interface EventsPage {
   ok: boolean;
@@ -65,28 +56,6 @@ interface EventsPage {
   has_more?: boolean;
   error?: { code: string; message: string; retryable?: boolean };
 }
-
-type WriterGuard = { writer: Writer; tornDown: string | null };
-
-function guard(writer: Writer, started: number): WriterGuard {
-  const g: WriterGuard = { writer, tornDown: null };
-  writer.stream.on('error', (err) => {
-    g.tornDown = g.tornDown ?? 'stream error';
-    console.error('[edge] writer error at', Date.now() - started, 'ms:', (err as { message?: string })?.message ?? err);
-  });
-  writer.stream.on('close', () => {
-    g.tornDown = g.tornDown ?? 'stream close';
-    console.log('[edge] writer closed at', Date.now() - started, 'ms');
-  });
-  return g;
-}
-
-const write = (w: Writer, buf: Buffer) =>
-  new Promise<boolean>((resolve) => {
-    if (w.stream.destroyed) { resolve(false); return; }
-    const full = w.stream.write(buf, () => {});
-    resolve(full);
-  });
 
 const frame = (body: string) => Buffer.from(body, 'utf8');
 
@@ -98,11 +67,11 @@ function first(v: string | string[] | undefined): string {
   return Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
 }
 
-function reject401(w: Writer): void {
-  w.sendMessage(JSON.stringify({ type: 'set_status', status_code: 401 }));
-  w.sendMessage(JSON.stringify({ type: 'set_headers', headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-taskflow-edge-probe': PROBE_TOKEN } }));
-  w.stream.write(Buffer.from('unauthorized\n'), () => {});
-  w.close();
+async function reject401(writer: OutputStream): Promise<void> {
+  await writer.send({ type: 'set_status', status_code: 401 });
+  await writer.send({ type: 'set_headers', headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-taskflow-edge-probe': PROBE_TOKEN } });
+  await writer.write(frame('unauthorized\n'));
+  await writer.close();
 }
 
 async function verifySession(sessionId: string): Promise<VerifyOk | 'unauthenticated' | 'unavailable'> {
@@ -128,99 +97,99 @@ async function verifySession(sessionId: string): Promise<VerifyOk | 'unauthentic
 
 iii.registerFunction('stream-edge::events', async (data: any) => {
   const started = Date.now();
-  const writer = data?.response as Writer | undefined;
-  if (!writer || !writer.stream || typeof writer.sendMessage !== 'function') {
+  const writer = data?.response;
+  if (!(writer instanceof OutputStream)) {
     console.error('[edge] response channel not resolved for /events request');
     return buffered(500, JSON.stringify({ error: 'response channel not resolved' }));
   }
-  const g = guard(writer, started);
 
-  const sessionId = sessionToken(first(data?.headers?.cookie));
-  if (!sessionId) { reject401(writer); return null; }
-  const verified = await verifySession(sessionId);
-  if (verified === 'unauthenticated') { reject401(writer); return null; }
-  if (verified === 'unavailable') {
-    writer.sendMessage(JSON.stringify({ type: 'set_status', status_code: 503 }));
-    writer.sendMessage(JSON.stringify({ type: 'set_headers', headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } }));
-    writer.stream.write(Buffer.from('auth verification unavailable\n'), () => {});
-    writer.close();
-    return null;
-  }
-
-  writer.sendMessage(JSON.stringify({ type: 'set_status', status_code: 200 }));
-  writer.sendMessage(JSON.stringify({ type: 'set_headers', headers: {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-store',
-    'x-accel-buffering': 'no',
-  } }));
-  await write(writer, frame('retry: 3000\n\n'));
-  await write(writer, frame(`: connected tenant=${verified.tenant_id}\n\n`));
-
-  // Resume point: EventSource replays Last-Event-ID on reconnect; a fresh
-  // connection (no header) replays from cursor 0 and drains to the tail.
-  const lastEventId = first(data?.headers?.['last-event-id']) || first(data?.query_params?.last_event_id);
-  let cursor = CURSOR_RE.test(lastEventId) ? lastEventId : '0';
-
-  let lastWrite = Date.now();
-  let pollFailures = 0;
-  let slowPolls = 0;
-  while (Date.now() - started < MAX_LIFETIME_MS) {
-    await sleep(POLL_MS);
-    if (g.tornDown) break;
-    const now = Date.now();
-    if (now - lastWrite >= KEEPALIVE_MS) {
-      if (!(await write(writer, frame(`: keepalive {"t":${now - started}}\n\n`)))) break;
-      lastWrite = now;
+  try {
+    const sessionId = sessionToken(first(data?.headers?.cookie));
+    if (!sessionId) { await reject401(writer); return null; }
+    const verified = await verifySession(sessionId);
+    if (verified === 'unauthenticated') { await reject401(writer); return null; }
+    if (verified === 'unavailable') {
+      await writer.send({ type: 'set_status', status_code: 503 });
+      await writer.send({ type: 'set_headers', headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+      await writer.write(frame('auth verification unavailable\n'));
+      await writer.close();
+      return null;
     }
-    let page: EventsPage | null = null;
-    try {
-      page = await iii.call({ function_id: 'tasks::events', payload: { session_id: sessionId, after: cursor, limit: PAGE_LIMIT }, timeoutMs: 5000 }) as EventsPage;
-    } catch (err) {
-      page = { ok: false, error: { code: (err as { code?: string })?.code ?? 'UNAVAILABLE', message: 'replay call failed', retryable: true } };
-    }
-    if (!page || page.ok !== true || !Array.isArray(page.events)) {
-      const code = page?.error?.code ?? 'UNKNOWN';
-      if (code === 'UNAUTHENTICATED') {
-        await write(writer, frame('event: auth_expired\ndata: {}\n\n'));
-        break;
+
+    await writer.send({ type: 'set_status', status_code: 200 });
+    await writer.send({ type: 'set_headers', headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-accel-buffering': 'no',
+    } });
+    await writer.write(frame('retry: 3000\n\n'));
+    await writer.write(frame(`: connected tenant=${verified.tenant_id}\n\n`));
+
+    // Resume point: EventSource replays Last-Event-ID on reconnect; a fresh
+    // connection (no header) replays from cursor 0 and drains to the tail.
+    const lastEventId = first(data?.headers?.['last-event-id']) || first(data?.query_params?.last_event_id);
+    let cursor = CURSOR_RE.test(lastEventId) ? lastEventId : '0';
+
+    let lastWrite = Date.now();
+    let pollFailures = 0;
+    while (Date.now() - started < MAX_LIFETIME_MS) {
+      await sleep(POLL_MS);
+      const now = Date.now();
+      if (now - lastWrite >= KEEPALIVE_MS) {
+        await writer.write(frame(`: keepalive {"t":${now - started}}\n\n`));
+        lastWrite = now;
       }
-      pollFailures += 1;
-      if (pollFailures >= MAX_POLL_FAILURES) {
-        await write(writer, frame(`event: upstream_unavailable\ndata: {"code":"${code}"}\n\n`));
-        break;
-      }
-      continue;
-    }
-    pollFailures = 0;
-    let pages = 0;
-    let events = page.events;
-    let hasMore = page.has_more === true;
-    let drained = false;
-    while (events.length > 0 && !g.tornDown && pages < PAGE_CAP_PER_TICK) {
-      pages += 1;
-      for (const ev of events) {
-        if (g.tornDown) break;
-        if (CURSOR_RE.test(ev.cursor) && BigInt(ev.cursor) > BigInt(cursor)) {
-          cursor = ev.cursor;
-          const okWrite = await write(writer, frame(`event: task\nid: ${ev.cursor}\ndata: ${JSON.stringify({ event_id: ev.event_id, action: ev.action, task: ev.task, created_at: ev.created_at })}\n\n`));
-          lastWrite = Date.now();
-          if (!okWrite) slowPolls += 1;
-        }
-      }
-      if (!hasMore) { drained = true; break; }
+      let page: EventsPage | null = null;
       try {
         page = await iii.call({ function_id: 'tasks::events', payload: { session_id: sessionId, after: cursor, limit: PAGE_LIMIT }, timeoutMs: 5000 }) as EventsPage;
-        events = page.ok === true && Array.isArray(page.events) ? page.events : [];
-        hasMore = page.ok === true && page.has_more === true;
-      } catch { drained = false; break; }
+      } catch (err) {
+        page = { ok: false, error: { code: (err as { code?: string })?.code ?? 'UNAVAILABLE', message: 'replay call failed', retryable: true } };
+      }
+      if (!page || page.ok !== true || !Array.isArray(page.events)) {
+        const code = page?.error?.code ?? 'UNKNOWN';
+        if (code === 'UNAUTHENTICATED') {
+          await writer.write(frame('event: auth_expired\ndata: {}\n\n'));
+          break;
+        }
+        pollFailures += 1;
+        if (pollFailures >= MAX_POLL_FAILURES) {
+          await writer.write(frame(`event: upstream_unavailable\ndata: {"code":"${code}"}\n\n`));
+          break;
+        }
+        continue;
+      }
+      pollFailures = 0;
+      let pages = 0;
+      let events = page.events;
+      let hasMore = page.has_more === true;
+      let drained = false;
+      while (events.length > 0 && pages < PAGE_CAP_PER_TICK) {
+        pages += 1;
+        for (const ev of events) {
+          if (CURSOR_RE.test(ev.cursor) && BigInt(ev.cursor) > BigInt(cursor)) {
+            cursor = ev.cursor;
+            await writer.write(frame(`event: task\nid: ${ev.cursor}\ndata: ${JSON.stringify({ event_id: ev.event_id, action: ev.action, task: ev.task, created_at: ev.created_at })}\n\n`));
+            lastWrite = Date.now();
+          }
+        }
+        if (!hasMore) { drained = true; break; }
+        try {
+          page = await iii.call({ function_id: 'tasks::events', payload: { session_id: sessionId, after: cursor, limit: PAGE_LIMIT }, timeoutMs: 5000 }) as EventsPage;
+          events = page.ok === true && Array.isArray(page.events) ? page.events : [];
+          hasMore = page.ok === true && page.has_more === true;
+        } catch { drained = false; break; }
+      }
+      if (!drained && events.length === 0 && hasMore) continue; // drain continues next tick
     }
-    if (g.tornDown || slowPolls >= 3) break;
-    if (!drained && events.length === 0 && hasMore) continue; // drain continues next tick
+    await writer.write(frame(': stream-rotate\n\n'));
+    await writer.close();
+    console.log('[edge] connection ended after', Date.now() - started, 'ms');
+    return null;
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'STREAM_CLOSED') throw error;
+    console.info('[edge] client stream closed after', Date.now() - started, 'ms');
+    return null;
   }
-  if (!g.tornDown) await write(writer, frame(': stream-rotate\n\n')).catch(() => {});
-  writer.close();
-  console.log('[edge] connection ended after', Date.now() - started, 'ms; tornDown=', g.tornDown);
-  return null;
 });
 
 iii.registerFunction('stream-edge::healthz', async () => buffered(200, JSON.stringify({ alive: true })));

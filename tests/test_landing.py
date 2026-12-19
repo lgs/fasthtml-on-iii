@@ -44,6 +44,9 @@ def test_public_home_and_shared_login():
         assert 'Tenant-scoped PostgreSQL (SQLite locally)' in home.text
         assert 'href="/signup"' in home.text
         assert 'Single-replica iii Cloud application' in home.text
+        assert "Local setup targets iii 0.28.x" in home.text
+        assert "all five app workers use iii SDK 0.28.0" in home.text
+        assert "Pinned iii 0.26.0 CLI" not in home.text
         login = c.get("/login")
         assert login.status_code == 200
         for field in ('login-email', 'login-password'):
