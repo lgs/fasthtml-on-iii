@@ -1,0 +1,30 @@
+digraph G {
+ graph [rankdir=TB, bgcolor="#0b1220", pad="0.35", nodesep="0.45", ranksep="0.4", fontname="DejaVu Sans", label="TASKFLOW ON iii  |  AUTHENTICATED SSE CURSOR REPLAY", labelloc=t, fontsize=22, fontcolor="#edf4ff", splines=spline, newrank=true];
+ node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#526785", fontcolor="#edf4ff", fillcolor="#192940", penwidth=1.4, margin="0.22,0.15"];
+ edge [color="#8cabc9", penwidth=1.6, arrowsize=0.75, fontname="DejaVu Sans", fontsize=10, fontcolor="#bcd0ea"];
+ browser [label="SSE client\nGET /events-sse + session cookie\nLast-Event-ID (on reconnect)", fillcolor="#24476b"];
+ ingress [label="HTTP worker → iii engine\nstream-edge::events"];
+ token [label="Extract opaque session_id\nRaw token or signed-cookie envelope\nNever trust embedded identity claims"];
+ verify [label="auth::verify\nAuthoritative session / tenant", fillcolor="#315b79"];
+ reject [label="Missing / invalid token → 401\nAuth unavailable → 503\nClose without replay", fillcolor="#3e2e40"];
+ start [label="200 text/event-stream\nCursor: header, query fallback or 0\nReconnect hint: 3000 ms"];
+ subgraph cluster_loop {
+  label=""; fontcolor="#8fbbdf"; color="#526785"; style="rounded"; margin=18; fontsize=14;
+  poll [label="BOUNDED REPLAY LOOP\nstream-edge · poll tasks::events every ~300 ms\nsession_id · after cursor · limit 100"];
+  task [label="tasks::events\nRe-verify session via auth::verify\nDerive tenant from verified session"];
+  db [label="database::query · primary\nCommitted task_outbox\nWHERE tenant_id = actor.tenant_id\nAND seq > cursor ORDER BY seq", fillcolor="#315b79"];
+  write [label="stream-edge · response channel\nSSE event: task · id: seq · data: payload\nAdvance cursor; drain up to 5 pages/tick"];
+  poll -> task -> db -> write;
+  write -> poll [label="next poll", style=dashed, color="#85c8ba", constraint=false];
+ }
+ close [label="Rotate after ~25 s, disconnect,\nauth failure or repeated poll/backpressure errors\n20 s idle keepalive", fillcolor="#273c4f"];
+ note [shape=plaintext, fontcolor="#bcd0ea", label="Replay reads committed SQL events, not RabbitMQ or a push subscription.\nClients resume using the last received cursor and deduplicate by event ID.\nDashboard integration is not implemented; /events UI bridge is disabled."];
+ browser -> ingress -> token -> verify -> start -> poll;
+ token -> reject [label="missing/invalid", color="#ce8ba0"];
+ verify -> reject [label="denied / unavailable", color="#ce8ba0"];
+ {rank=same;verify;reject}
+ write -> browser [label="SSE frames (binary channel)", color="#85c8ba", constraint=false];
+ write -> close;
+ close -> browser [label="reconnect; authenticate again", color="#85c8ba", style=dashed, constraint=false];
+ close -> note [style=invis];
+}

@@ -1,0 +1,46 @@
+digraph G {
+ graph [rankdir=TB, bgcolor="#0b1220", pad="0.35", nodesep="0.38", ranksep="0.45", fontname="DejaVu Sans", label="TASKFLOW ON iii  |  LOCAL vs CLOUD DEPLOYMENT", labelloc=t, fontsize=22, fontcolor="#edf4ff", splines=spline, newrank=true];
+ node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#526785", fontcolor="#edf4ff", fillcolor="#192940", penwidth=1.4, margin="0.22,0.15"];
+ edge [color="#8cabc9", penwidth=1.6, arrowsize=0.75, fontname="DejaVu Sans", fontsize=10, fontcolor="#bcd0ea"];
+ lb [label="Browser\nhttp://localhost:3111", fillcolor="#24476b"];
+ cb [label="Browser\nHTTPS public application", fillcolor="#24476b"];
+ subgraph cluster_local {
+  labeljust=l; label="LOCAL LINUX HOST"; color="#526785"; fontcolor="#8fbbdf"; style="rounded"; fontsize=15; margin=20;
+  lh [label="HTTP worker\nLocal HTTP edge"];
+  le [label="iii engine · separately supervised\nws://127.0.0.1:49134", fillcolor="#315b79", penwidth=2.2];
+  lc [label="iii Compose · frozen lock\nSupervises project workers", fillcolor="#273c4f"];
+  lu [label="ui · FastHTML\nlibkrun VM adapter\nPrivate Unix socket"];
+  ld [label="auth · tasks · audit · stream-edge\nRegistry: database · state · queue\ncron · secrets"];
+  ls [label="Local persistence\nSQLite (primary)\nLocal state and queue workers", fillcolor="#273c4f"];
+  lh -> le;
+  le -> lu [label="function calls", dir=both];
+  le -> ld [dir=both];
+  lc -> lu [style=dashed,label="supervises"];
+  lc -> ld [style=dashed];
+  ld -> ls;
+  {rank=same;le;lc}
+  {rank=same;lu;ld}
+ }
+ subgraph cluster_cloud {
+  labeljust=l; label="iii CLOUD  |  MANAGED RUNTIME"; color="#526785"; fontcolor="#8fbbdf"; style="rounded"; fontsize=15; margin=20;
+  ch [label="Managed HTTPS ingress\nHTTP worker"];
+  ce [label="Managed iii engine\nInjected runtime connection", fillcolor="#315b79", penwidth=2.2];
+  cc [label="Cloud container groups\nBuilt from shared manifest + locks", fillcolor="#273c4f"];
+  cu [label="ui · FastHTML\nPrivate Unix socket\nOne verified replica"];
+  cd [label="auth · tasks · audit · stream-edge\nRegistry: database · state · queue\ncron · secrets"];
+  cs [label="Managed persistence\nPostgreSQL (primary)\nRedis · RabbitMQ", fillcolor="#273c4f"];
+  ch -> ce;
+  ce -> cu [label="function calls", dir=both];
+  ce -> cd [dir=both];
+  cc -> cu [style=dashed,label="runs"];
+  cc -> cd [style=dashed];
+  cd -> cs;
+  {rank=same;ce;cc}
+  {rank=same;cu;cd}
+ }
+ lb -> lh; cb -> ch;
+ {rank=same;lb;cb}
+ {rank=same;ls;cs}
+ note [shape=plaintext, fontcolor="#bcd0ea", label="Same application contracts; separate databases (no synchronization).\nCloud uses PostgreSQL dialect; local defaults to SQLite.\nOne UI and one stream-edge replica verified; load, HA and production restore are not established."];
+ ls -> note [style=invis]; cs -> note [style=invis];
+}

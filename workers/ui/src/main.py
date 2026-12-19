@@ -3,7 +3,8 @@
 The public edge is iii HTTP, never a direct worker TCP port. The inspected HTTP
 provider supports channel streaming, but loses duplicate query/header values
 before invocation and has no authenticated peer address. Do not invent those
-values here. Binary responses and live SSE are deliberately not buffered as text.
+values here. The approved About PNGs use binary response channels; live SSE
+remains separate from this bounded relay.
 """
 from __future__ import annotations
 
@@ -21,13 +22,17 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 from uuid import uuid4
 
 import httpx
+from iii.channels import ChannelWriter
 from starlette.responses import JSONResponse
 import iii_client
+from diagram_assets import DIAGRAM_PATHS
 from sse_bridge import STREAMING_REASON
 
 logger = logging.getLogger(__name__)
 MAX_BODY = 256 * 1024
 MAX_RESPONSE = 2 * 1024 * 1024
+MAX_DIAGRAM_BYTES = 512 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 REQUEST_SECONDS = 15
 _HTTP_BINDINGS = [
     ("/", "GET"), ("/about", "GET"), ("/dashboard", "GET"), ("/account", "GET"), ("/account/github/link", "POST"), ("/login", "GET"), ("/login", "POST"), ("/login/github", "GET"), ("/redirect/github", "GET"),
@@ -37,6 +42,7 @@ _HTTP_BINDINGS = [
     ("/tasks/toggle", "POST"), ("/tasks/delete", "POST"),
     ("/static/taskflow.v1.css", "GET"), ("/static/landing.css", "GET"),
     ("/static/taskflow.v1.js", "GET"), ("/static/mermaid-init.js", "GET"),
+    *((path, "GET") for path in DIAGRAM_PATHS.values()),
     ("/healthz", "GET"), ("/readyz", "GET"), ("/events", "GET"),
 ]
 _REQUEST_HEADERS = {
@@ -59,11 +65,11 @@ REQUEST_SCHEMA = {
         "headers": {"type": "object"}, "query_params": {"type": "object"},
         "path_params": {"type": "object"}, "body": {},
         "request_body": {"type": "object", "description": "SDK-resolved ChannelReader"},
-        "response": {"type": "object", "description": "SDK-resolved ChannelWriter (unused)"},
+        "response": {"type": "object", "description": "SDK-resolved ChannelWriter for approved About PNGs"},
         "trigger": {"type": ["object", "null"]}},
 }
 RESPONSE_SCHEMA = {
-    "type": "object", "required": ["status_code", "headers", "body"],
+    "type": ["object", "null"], "required": ["status_code", "headers", "body"],
     "properties": {"status_code": {"type": "integer"}, "body": {"type": "string"},
         "headers": {"type": "array", "items": {"type": "string"}}},
 }
@@ -227,6 +233,8 @@ async def _relay(data, client):
         media = response.headers.get("content-type", "").split(";", 1)[0].lower()
         if media == "text/event-stream":
             return reply(501, STREAMING_REASON)
+        if path in DIAGRAM_PATHS.values() and response.status_code == 200:
+            return await _relay_diagram(data, response, media)
         if media and not (media.startswith("text/") or media in {
             "application/json", "application/javascript", "application/xml", "image/svg+xml"}):
             return reply(502, "Unsupported binary response from application")
@@ -244,6 +252,39 @@ async def _relay(data, client):
     finally:
         await response.aclose()
         client.cookies.clear()
+
+
+async def _relay_diagram(data, response, media):
+    """Deliver only a bounded, complete PNG over the provider's response channel."""
+    writer = data.get("response")
+    if not isinstance(writer, ChannelWriter):
+        return reply(502, "Diagram response channel unavailable")
+    if media != "image/png":
+        return reply(502, "Invalid diagram content type")
+    content = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(content) + len(chunk) > MAX_DIAGRAM_BYTES:
+            return reply(502, "Diagram exceeds relay limit")
+        content.extend(chunk)
+    if not content.startswith(PNG_SIGNATURE):
+        return reply(502, "Invalid PNG diagram")
+
+    headers = {
+        key: value for key, value in response.headers.items()
+        if key in _RESPONSE_HEADERS and key != "set-cookie"
+    }
+    headers.update({
+        "content-type": "image/png",
+        "content-length": str(len(content)),
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+    })
+    # Control messages precede the binary frames, matching stream-edge's contract.
+    await writer.send_message_async(json.dumps({"type": "set_status", "status_code": 200}))
+    await writer.send_message_async(json.dumps({"type": "set_headers", "headers": headers}))
+    await writer.write(bytes(content))
+    await writer.close_async()
+    return None
 
 
 class Transport:
@@ -292,7 +333,7 @@ class Transport:
         try:
             self.handles.append(self.engine.client.register_function(
                 "ui::http_entry", self.entry,
-                description="Bounded TaskFlow HTTP relay; UTF-8 buffered responses, no SSE or trusted peer-IP forwarding",
+                description="Bounded TaskFlow HTTP relay; UTF-8 responses and four approved PNG channels, no SSE or trusted peer-IP forwarding",
                 request_format=REQUEST_SCHEMA, response_format=RESPONSE_SCHEMA,
             ))
             for path, method in _HTTP_BINDINGS:
