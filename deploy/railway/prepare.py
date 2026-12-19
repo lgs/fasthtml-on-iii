@@ -11,6 +11,8 @@ engine['workers'] = [
 ]
 (root / 'config.yaml').write_text(yaml.safe_dump(engine, sort_keys=False))
 manifest = yaml.safe_load((root / 'worker-compose.yaml').read_text())
+# The pinned native iii 0.26.0 CLI does not accept Cloud deployment settings.
+manifest.pop('cloud', None)
 # Deploy only TaskFlow's dependency closure. The host's agent stack remains
 # available locally; it is not needed by the production web application.
 required = {'cron', 'queue', 'state', 'http', 'database', 'secrets',
