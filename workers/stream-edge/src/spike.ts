@@ -8,9 +8,7 @@
 // bindings. NOT a production edge: when a session cookie is present it is
 // verified through auth::verify, but with no cookie the request continues in
 // probe mode. The production edge must reject unverified connections.
-import { registerWorker } from 'iii-sdk';
-// No ChannelWriter type export; use a structural local interface instead.
-interface ChannelWriter { stream: { write: (b: Buffer, cb?: (e?: unknown) => void) => boolean; on: (ev: string, cb: (a?: unknown) => void) => void; destroyed?: boolean }; sendMessage: (m: string) => void; close: () => void }
+import { OutputStream, registerWorker } from 'iii-sdk';
 
 const iii = registerWorker(process.env.III_URL ?? 'ws://127.0.0.1:49134', {
   workerName: 'stream-edge',
@@ -40,24 +38,10 @@ iii.registerFunction('stream-edge::events_probe', async (data: any) => {
   console.log('[spike] request keys:', Object.keys(data ?? {}).join(','),
     '| method:', data?.method, '| query:', JSON.stringify(data?.query_params ?? {}));
 
-  const writer = data?.response as ChannelWriter | undefined as unknown as { stream: NodeJS.WritableStream & { write: (b: Buffer, cb?: (e?: unknown) => void) => boolean; on: (ev: string, cb: (a?: unknown) => void) => void; destroyed?: boolean }; sendMessage: (m: string) => void; close: () => void } | undefined;
-  if (!writer || typeof writer.sendMessage !== 'function' || !writer.stream) {
-    console.error('[spike] FATAL: response channel not resolved in payload. raw keys:',
-      Object.keys(data ?? {}), 'response typeof:', typeof data?.response);
-    try { console.error('[spike] response value:', JSON.stringify(data?.response)); } catch { /* cyclic */ }
+  const writer = data?.response;
+  if (!(writer instanceof OutputStream)) {
     return { status_code: 500, body: 'response channel not resolved' };
   }
-
-  // (b) observability: channel teardown destroys this stream.
-  let tornDown: string | null = null;
-  writer.stream.on('error', (err: any) => {
-    tornDown = tornDown ?? `stream error: ${err?.code ?? err?.message ?? 'unknown'}`;
-    console.error('[spike] WRITER ERROR at', Date.now() - started, 'ms:', err?.code ?? '', err?.message ?? '');
-  });
-  writer.stream.on('close', () => {
-    tornDown = tornDown ?? 'stream close';
-    console.error('[spike] WRITER CLOSED at', Date.now() - started, 'ms; tornDown=', tornDown);
-  });
 
   // Session cookie -> auth::verify; absence -> explicit probe mode.
   const cookieRaw = Array.isArray(data?.headers?.cookie) ? String(data.headers.cookie[0]) : String(data?.headers?.cookie ?? '');
@@ -69,10 +53,10 @@ iii.registerFunction('stream-edge::events_probe', async (data: any) => {
       if (verified && verified.ok) {
         authNote = `authenticated tenant=${verified.tenant_id} user=${verified.user_id}`;
       } else {
-        writer.sendMessage(JSON.stringify({ type: 'set_status', status_code: 401 }));
-        writer.sendMessage(JSON.stringify({ type: 'set_headers', headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } }));
-        writer.stream.write(Buffer.from('unauthorized'));
-        writer.close();
+        await writer.send({ type: 'set_status', status_code: 401 });
+        await writer.send({ type: 'set_headers', headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+        await writer.write(Buffer.from('unauthorized'));
+        await writer.close();
         return null;
       }
     } catch (err: any) {
@@ -81,37 +65,32 @@ iii.registerFunction('stream-edge::events_probe', async (data: any) => {
   }
 
   // Control is TEXT frames; SSE body is BINARY frames (non-control text is
-  // skipped by the reader, so SSE bytes must never ride sendMessage).
-  writer.sendMessage(JSON.stringify({ type: 'set_status', status_code: 200 }));
-  writer.sendMessage(JSON.stringify({ type: 'set_headers', headers: {
+  // skipped by the reader, so SSE bytes must never ride send).
+  await writer.send({ type: 'set_status', status_code: 200 });
+  await writer.send({ type: 'set_headers', headers: {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store',
     'x-accel-buffering': 'no',
-  } }));
+  } });
 
-  const write = (buf: Buffer) => new Promise<void>((resolve, reject) => {
-    if (writer.stream.destroyed) { reject(new Error('writer destroyed')); return; }
-    writer.stream.write(buf, (err) => (err ? reject(err) : resolve()));
-  });
-
-  await write(Buffer.from(`: probe connected auth=${authNote}\n\n`, 'utf8'));
-  await write(sseFrame('probe', JSON.stringify({ note: 'first event', t: Date.now() - started })));
+  await writer.write(Buffer.from(`: probe connected auth=${authNote}\n\n`, 'utf8'));
+  await writer.write(sseFrame('probe', JSON.stringify({ note: 'first event', t: Date.now() - started })));
   console.log('[spike] initial frames written at', Date.now() - started, 'ms');
 
   let seq = 0;
   while (Date.now() - started < MAX_HOLD_MS) {
     await sleep(KEEPALIVE_MS);
-    if (tornDown) { console.error('[spike] teardown observed; leaving hold loop at', Date.now() - started, 'ms'); break; }
     seq += 1;
     try {
-      await write(sseFrame('keepalive', JSON.stringify({ seq, t: Date.now() - started })));
+      await writer.write(sseFrame('keepalive', JSON.stringify({ seq, t: Date.now() - started })));
       if (seq <= 3) console.log('[spike] keepalive', seq, 'written at', Date.now() - started, 'ms');
     } catch (err: any) {
       console.error('[spike] write failed at', Date.now() - started, 'ms:', err?.message ?? String(err));
       break;
     }
   }
-  console.log('[spike] handler returning after', Date.now() - started, 'ms; tornDown=', tornDown);
+  console.log('[spike] handler returning after', Date.now() - started, 'ms');
+  await writer.close();
   return null;
 });
 

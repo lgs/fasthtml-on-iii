@@ -217,11 +217,11 @@ wheels = [
 
 [[package]]
 name = "fastcore"
-version = "2.2.16"
+version = "2.3.25"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/fe/d9/2df5ca5328adcd6957076300528e0c26817c81b14e322f349c3a7f815fe5/fastcore-2.2.16.tar.gz", hash = "sha256:59ac9ef9b94a33c890f191d44247562dca42e4db9ae523d06d870fb5af307cf2", size = 144241, upload-time = "2026-08-26T08:25:28.948Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/cc/b24fe63d1844526d64462a34f582ead820708f2577e867e44254eb31b97e/fastcore-2.3.25.tar.gz", hash = "sha256:47f5eb6633a1cb0b44d3d5ee1a9917759c5c23202d65a9b6a097f056f00b9bcf", size = 166870, upload-time = "2026-12-19T04:57:21.473Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5a/ee/ff5b0456cee872322ea9793044d5def1e01f86dc701c78629e6e2ed8249d/fastcore-2.2.16-py3-none-any.whl", hash = "sha256:dbde36ff5e7931b9ae8fbbc6cfd071a5a3f13a00e6066f9c2294c76bff339590", size = 150762, upload-time = "2026-08-26T08:25:27.203Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/05/b5367e43bfaab3d646917965dbf6bb96c829435eaebc073bd6b874f2b5c8/fastcore-2.3.25-py3-none-any.whl", hash = "sha256:01aeb02e77fe6a2df940978a0bc22c50aa3b1dc8ce34b8ce0f3c4371989f614a", size = 175272, upload-time = "2026-12-19T04:57:19.752Z" },
 ]
 
 [[package]]
@@ -431,7 +431,7 @@ wheels = [
 
 [[package]]
 name = "iii-helpers"
-version = "0.26.0"
+version = "0.28.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
@@ -440,14 +440,14 @@ dependencies = [
     { name = "pydantic" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/10/f5/39d9db67945d5e53134a9c0dd96e32e6c4950e755927192f04dfab420a7d/iii_helpers-0.26.0.tar.gz", hash = "sha256:cccdebfdeb0e831e532c03eac1407f205a18d9a7fda2028b55775ceffcf76815", size = 101462, upload-time = "2026-11-09T22:45:17.588Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a3/39/248190c52c34b6acb24ee00ac391c8bc6d9a5cc5fbebf997d85d933b19d4/iii_helpers-0.28.1.tar.gz", hash = "sha256:85fd2d99e09228a9aa4626bc2f699e802f66665637fd43b1018d15b0ca619a5d", size = 105777, upload-time = "2026-12-22T13:46:55.862Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/91/74/aaeb54b2bc4a5bf4433f3c629cdd71b8195c392bd2ac4d9119f664d68913/iii_helpers-0.26.0-py3-none-any.whl", hash = "sha256:20a3debc5cab8105a302e6d54040cea3fe639a223ff3ccf0902497ebe4be3fff", size = 29273, upload-time = "2026-11-09T22:45:16.339Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/1f/9a48f67cf2021019bd11b921184f4bb50bff9a288bbfdd824033761c9720/iii_helpers-0.28.1-py3-none-any.whl", hash = "sha256:a649bc2f81f5c29f2da27480ad59b1b067b69a3356892b7ca9bb862936174995", size = 32127, upload-time = "2026-12-22T13:46:54.558Z" },
 ]
 
 [[package]]
 name = "iii-sdk"
-version = "0.26.0"
+version = "0.28.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "iii-helpers" },
@@ -455,9 +455,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/2d/680b168d8c8cbb684b33fd9254ea7cadf3c027a89027efcda8a1ccd36993/iii_sdk-0.26.0.tar.gz", hash = "sha256:b9185fc41f69e78db8981817dda0298170aa8b3fb0edf8e0149f04a521c628e4", size = 402122, upload-time = "2026-11-09T22:46:20.08Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2b/d0/7666a7cd48c86dc36452cb348b25ed70c7e55a5388b2ba2b6b676b4ccb48/iii_sdk-0.28.1.tar.gz", hash = "sha256:30ddf6d55bfae6a9b581275f450e328319b08d9e1ea26694a73faa2e24d728c8", size = 481794, upload-time = "2026-12-22T13:53:48.986Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/2b/e4a89f5c76ccd9e823331e727d7fa7816ae041c8f2f1ed88c997c8909c61/iii_sdk-0.26.0-py3-none-any.whl", hash = "sha256:58bfd58fceeeac6509dbca0ab0d7d29dd314c11f7e46ba5b5bd4386cf2f7e8be", size = 126168, upload-time = "2026-11-09T22:46:18.627Z" },
+    { url = "https://files.pythonhosted.org/packages/18/95/86fd3203777ab12d621a8ec1a62aad99af62aae13b2b3ec2ea13bf865e93/iii_sdk-0.28.1-py3-none-any.whl", hash = "sha256:02816bfac11436b2f10cb4368f0b5980223189dd24bbcde42da17d5cbc810205", size = 154508, upload-time = "2026-12-22T13:53:47.536Z" },
 ]
 
 [[package]]
@@ -939,7 +939,7 @@ wheels = [
 
 [[package]]
 name = "python-fasthtml"
-version = "0.14.12"
+version = "0.15.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -951,10 +951,11 @@ dependencies = [
     { name = "python-multipart" },
     { name = "starlette" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/2e/9b72e7e77e2d57ddd883a730747ce913783dc4b6d01fe58c4bba166234e1/python_fasthtml-0.14.12.tar.gz", hash = "sha256:b0d3dbc7e48d70ed74a0320011d0701492a92b2f1117e457ad6dd0cea485cdf4", size = 79958, upload-time = "2026-08-19T06:48:41.117Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/51/349935e5111ce1ce2a1f0aa3ec57199a1b3123c4fa4f0005a01adc1b1cb3/python_fasthtml-0.15.5.tar.gz", hash = "sha256:f6c8839af3b3640c72a92790413da957d3028802c6f2fe0e5d3902465b4fa0d4", size = 97367, upload-time = "2026-12-15T19:50:33.519Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/31/b6715407b89cbc2edd1036016c1e1ae0b58a340c731cc24b5ef595d97a18/python_fasthtml-0.14.12-py3-none-any.whl", hash = "sha256:53efddc8a49083d68ed305244510d40bf98c7d4ec0c774a5597b9426a5f3a8c8", size = 83394, upload-time = "2026-08-19T06:48:39.58Z" },
+    { url = "https://files.pythonhosted.org/packages/25/63/6d855211c4877f0f64d0f779adbf72d73655235a5e04d865bac96a1b35dd/python_fasthtml-0.15.5-py3-none-any.whl", hash = "sha256:842f80283d882ffa34a0f3c8ae80c32f323feeab80dd0fccea3610d7a1072fe4", size = 100226, upload-time = "2026-12-15T19:50:31.877Z" },
 ]
 
 [[package]]
@@ -1471,11 +1472,11 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
-    { name = "iii-helpers", specifier = "==0.26.0" },
-    { name = "iii-sdk", specifier = "==0.26.0" },
+    { name = "iii-helpers", specifier = "==0.28.1" },
+    { name = "iii-sdk", specifier = "==0.28.1" },
     { name = "itsdangerous", specifier = "==2.2.0" },
     { name = "monsterui", specifier = "==1.0.43" },
-    { name = "python-fasthtml", specifier = "==0.14.12" },
+    { name = "python-fasthtml", specifier = "==0.15.5" },
     { name = "python-multipart", specifier = "==0.0.32" },
     { name = "uvicorn", specifier = "==0.52.4" },
 ]

@@ -1,4 +1,4 @@
-"""HTTP bindings use the 0.26 observer contract and dispose before the target."""
+"""HTTP bindings use the SDK observer contract and dispose before the target."""
 import asyncio
 from types import SimpleNamespace
 

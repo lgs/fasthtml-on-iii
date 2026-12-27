@@ -1,14 +1,13 @@
 """About figures and the exact-path binary relay."""
 import asyncio
 import hashlib
-import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
 from bs4 import BeautifulSoup
 import httpx
 import pytest
-from iii.channels import ChannelWriter
+from iii import OutputStream
 from starlette.testclient import TestClient
 
 import iii_client
@@ -100,24 +99,24 @@ def request(path, writer=None, method="GET"):
 @pytest.mark.parametrize("path", DIAGRAM_PATHS.values())
 def test_png_relay_sends_control_then_exact_binary(path):
     async def check():
-        writer = MagicMock(spec=ChannelWriter)
+        writer = MagicMock(spec=OutputStream)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as client:
             result = await _relay(request(path, writer), client)
         approved = (ROOT / "workers/ui" / path.lstrip("/")).read_bytes()
         assert result is None
         assert [event[0] for event in writer.mock_calls] == [
-            "send_message_async", "send_message_async", "write", "close_async",
+            "send", "send", "write", "close",
         ]
-        assert json.loads(writer.send_message_async.await_args_list[0].args[0]) == {
+        assert writer.send.await_args_list[0].args[0] == {
             "type": "set_status", "status_code": 200,
         }
-        message = json.loads(writer.send_message_async.await_args_list[1].args[0])
+        message = writer.send.await_args_list[1].args[0]
         assert message["type"] == "set_headers"
         assert message["headers"]["content-type"] == "image/png"
         assert message["headers"]["x-content-type-options"] == "nosniff"
         assert message["headers"]["content-length"] == str(len(approved))
         writer.write.assert_awaited_once_with(approved)
-        writer.close_async.assert_awaited_once()
+        writer.close.assert_awaited_once()
 
     asyncio.run(check())
 
@@ -131,7 +130,7 @@ def test_png_relay_sends_control_then_exact_binary(path):
 ])
 def test_relay_rejects_unapproved_or_invalid_binary(path, media, body, has_writer):
     async def check():
-        writer = MagicMock(spec=ChannelWriter) if has_writer else None
+        writer = MagicMock(spec=OutputStream) if has_writer else None
         async with httpx.AsyncClient(transport=httpx.MockTransport(
             lambda req: httpx.Response(200, headers={"content-type": media}, content=body)
         )) as client:
@@ -145,7 +144,7 @@ def test_relay_rejects_unapproved_or_invalid_binary(path, media, body, has_write
 
 def test_relay_has_no_generic_image_routes():
     async def check():
-        writer = MagicMock(spec=ChannelWriter)
+        writer = MagicMock(spec=OutputStream)
         for path, method in [
             ("/static/diagrams/unknown.png", "GET"),
             ("/static/diagrams/", "GET"),

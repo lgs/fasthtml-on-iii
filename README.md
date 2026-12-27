@@ -1,6 +1,6 @@
 # TaskFlow on iii
 
-TaskFlow is a FastHTML/HTMX reference application built as an iii worker. The UI renders pages and composes authentication, task commands, persistence, audit delivery and event replay through engine functions.
+TaskFlow is a FastHTML (0.15.5)/HTMX reference application built as an iii worker. The UI renders pages and composes authentication, task commands, persistence, audit delivery and event replay through engine functions.
 
 Open registration with email/password or configured GitHub OAuth; no invitation required.
 
@@ -8,7 +8,7 @@ Open registration with email/password or configured GitHub OAuth; no invitation 
 
 ## Run locally
 
-Install iii 0.26.x or 0.27.x, Node 24 and `uv` (the app SDKs remain pinned to 0.26.0). Follow the [local setup](docs/deployment/DEPLOYMENT.md#local-linux-host) for prerequisites and migration from a previous Compose file. From the repo root, start the engine and the local Compose launcher in separate terminals:
+Install iii 0.28.x (current local CLI: 0.28.1), Node 24 and `uv`. All five app workers use the Python or TypeScript iii SDK pinned to 0.28.1. Legacy 0.26.x/0.27.x launcher paths are retained, but this SDK revision targets iii 0.28.x. Follow the [local setup](docs/deployment/DEPLOYMENT.md#local-linux-host) for prerequisites and migration from a previous Compose file. From the repo root, start the engine and the local Compose launcher in separate terminals:
 
 ```bash
 iii --config config.yaml

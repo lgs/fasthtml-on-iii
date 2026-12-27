@@ -49,16 +49,18 @@ def test_026_uses_tracked_inputs(checkout, monkeypatch):
     assert not list(checkout.glob('.taskflow-local.*'))
 
 
-def test_027_only_overlays_ui_and_sandbox(checkout, monkeypatch):
+@pytest.mark.parametrize("version", ["0.27.1", "0.28.0"])
+def test_local_seed_only_overlays_ui_and_sandbox(checkout, monkeypatch, version):
     manifest_path = checkout / 'worker-compose.yaml'
     lock_path = checkout / 'worker-compose.lock'
     base_manifest, base_lock = manifest_path.read_text(), lock_path.read_text()
     local_manifest = checkout / f'{LOCAL}.yaml'
     local_lock = checkout / f'{LOCAL}.lock'
-    local_manifest.write_text('stale')
-    local_lock.write_text('stale')
+    if version.startswith("0.27."):
+        local_manifest.write_text('stale')
+        local_lock.write_text('stale')
 
-    assert_frozen_launch(launch(checkout, monkeypatch, '0.27.1'), checkout, local_manifest.name)
+    assert_frozen_launch(launch(checkout, monkeypatch, version), checkout, local_manifest.name)
     assert manifest_path.read_text() == base_manifest
     assert lock_path.read_text() == base_lock
 
@@ -86,3 +88,27 @@ def test_027_refuses_to_launch_when_overlay_no_longer_applies(checkout, monkeypa
     assert 'Cannot apply the iii 0.27 local overlay' in result.stderr
     assert 'compose --namespace' not in result.stdout
     assert not list(checkout.glob('.taskflow-local.*'))
+
+
+
+def test_028_preserves_updated_local_pair(checkout, monkeypatch):
+    manifest, lock = (checkout / f'{LOCAL}.{suffix}' for suffix in ('yaml', 'lock'))
+    assert_frozen_launch(launch(checkout, monkeypatch, '0.27.1'), checkout, manifest.name)
+    manifest.write_text(manifest.read_text() + '# local manifest update\n')
+    lock.write_text(lock.read_text() + '# local lock update\n')
+    before = manifest.read_bytes(), lock.read_bytes()
+    tracked = tuple((checkout / name).read_bytes() for name in ('worker-compose.yaml', 'worker-compose.lock'))
+    assert_frozen_launch(launch(checkout, monkeypatch, '0.28.0'), checkout, manifest.name)
+    assert (manifest.read_bytes(), lock.read_bytes()) == before
+    assert tuple((checkout / name).read_bytes() for name in ('worker-compose.yaml', 'worker-compose.lock')) == tracked
+
+
+@pytest.mark.parametrize('suffix', ['yaml', 'lock'])
+def test_028_rejects_incomplete_pair(checkout, monkeypatch, suffix):
+    local_file = checkout / f'{LOCAL}.{suffix}'
+    local_file.write_text('existing')
+    result = launch(checkout, monkeypatch, '0.28.0')
+    assert result.returncode != 0
+    assert 'Incomplete local Compose manifest/lock pair' in result.stderr
+    assert 'compose --namespace' not in result.stdout
+    assert local_file.read_text() == 'existing'

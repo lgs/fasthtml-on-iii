@@ -1,6 +1,6 @@
 """Streaming capability boundary, not a replica-local event broker.
 
-The inspected iii HTTP provider supports response ChannelWriter control messages
+The inspected iii HTTP provider supports response OutputStream control messages
 (set_status/set_headers) and binary chunks. That proves byte transport, not a
 replayable authenticated tenant subscription, disconnection semantics or replica
 broadcast. The former shared function-id callback load-balances; it does not

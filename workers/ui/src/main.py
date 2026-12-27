@@ -22,7 +22,7 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 from uuid import uuid4
 
 import httpx
-from iii.channels import ChannelWriter
+from iii import InputStream, OutputStream
 from starlette.responses import JSONResponse
 import iii_client
 from diagram_assets import DIAGRAM_PATHS
@@ -64,8 +64,8 @@ REQUEST_SCHEMA = {
     "properties": {"method": {"type": "string"}, "path": {"type": "string"},
         "headers": {"type": "object"}, "query_params": {"type": "object"},
         "path_params": {"type": "object"}, "body": {},
-        "request_body": {"type": "object", "description": "SDK-resolved ChannelReader"},
-        "response": {"type": "object", "description": "SDK-resolved ChannelWriter for approved About PNGs"},
+        "request_body": {"type": "object", "description": "SDK-resolved InputStream"},
+        "response": {"type": "object", "description": "SDK-resolved OutputStream for approved About PNGs"},
         "trigger": {"type": ["object", "null"]}},
 }
 RESPONSE_SCHEMA = {
@@ -150,7 +150,7 @@ async def request_bytes(data, headers, method):
     declares_body = method not in {"GET", "HEAD"} and length is not None and int(length) > 0
     reader = data.get("request_body")
     if reader is not None and declares_body:
-        if not hasattr(reader, "__aiter__") or not callable(getattr(reader, "close_async", None)):
+        if not isinstance(reader, InputStream):
             raise BadRequest("Request channel was not resolved by SDK")
         chunks, size = [], 0
         try:
@@ -163,15 +163,15 @@ async def request_bytes(data, headers, method):
                         raise BadRequest("Request body too large", 413)
                     chunks.append(chunk)
         finally:
-            await reader.close_async()
+            await reader.cancel()
         content = b"".join(chunks)
         # HTTP body is a best-effort parsed JSON mirror, not a second body.
         # Always prefer the lossless channel; never coerce JSON into form data.
     else:
         # An unused channel must be released, not left open on the engine.
-        if reader is not None and hasattr(reader, "close_async"):
+        if isinstance(reader, InputStream):
             try:
-                await reader.close_async()
+                await reader.cancel()
             except Exception:
                 pass
         value = data.get("body")
@@ -257,7 +257,7 @@ async def _relay(data, client):
 async def _relay_diagram(data, response, media):
     """Deliver only a bounded, complete PNG over the provider's response channel."""
     writer = data.get("response")
-    if not isinstance(writer, ChannelWriter):
+    if not isinstance(writer, OutputStream):
         return reply(502, "Diagram response channel unavailable")
     if media != "image/png":
         return reply(502, "Invalid diagram content type")
@@ -280,10 +280,10 @@ async def _relay_diagram(data, response, media):
         "cache-control": "no-store",
     })
     # Control messages precede the binary frames, matching stream-edge's contract.
-    await writer.send_message_async(json.dumps({"type": "set_status", "status_code": 200}))
-    await writer.send_message_async(json.dumps({"type": "set_headers", "headers": headers}))
+    await writer.send({"type": "set_status", "status_code": 200})
+    await writer.send({"type": "set_headers", "headers": headers})
     await writer.write(bytes(content))
-    await writer.close_async()
+    await writer.close()
     return None
 
 
