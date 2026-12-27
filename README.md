@@ -1,6 +1,6 @@
 # TaskFlow on iii
 
-TaskFlow is a FastHTML/HTMX reference application built as an iii worker. The UI renders pages and composes authentication, task commands, persistence, audit delivery and event replay through engine functions.
+TaskFlow is a FastHTML (0.15.5)/HTMX reference application built as an iii worker. The UI renders pages and composes authentication, task commands, persistence, audit delivery and event replay through engine functions.
 
 Open registration with email/password or configured GitHub OAuth; no invitation required.
 
