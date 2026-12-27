@@ -122,7 +122,7 @@ def landing_page(csrf, email=None):
     )
     notes = Section(
         H2("Built to inspect, including the limits."),
-        Ul(Li("Local setup targets iii 0.28.x; all five app workers use iii SDK 0.28.0 with exact dependency locks. The Python UI uses FastHTML 0.15.5. Registry artifacts are locked independently."),
+        Ul(Li("Local setup targets iii 0.28.x; all five app workers use iii SDK 0.28.1 with exact dependency locks. The Python UI uses FastHTML 0.15.5. Registry artifacts are locked independently."),
            Li("First-party password authentication with scrypt; authoritative sessions support revocation."),
            Li("Single-replica iii Cloud application backed by PostgreSQL. Horizontal scaling, failover and load behaviour remain unvalidated."),
            Li("Committed-event SSE replay exists; the dashboard does not yet consume it.")),
